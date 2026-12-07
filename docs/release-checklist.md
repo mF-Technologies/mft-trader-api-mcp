@@ -119,6 +119,10 @@ The Quick Start describes installation testing, not publication or host certific
 
 The [package entry](package-installation.md) points to GitHub Releases.
 
+- [ ] For npm, build the [installer tarball](maintainer-guide.md#build-the-npm-installer)
+  from the same verified wheel as the ZIP. Verify the Windows and Linux
+  tarball flows and confirm the organization scope and publisher. After
+  publication, verify the registry command before making it the Quick Start.
 - [ ] Publish the versioned installer ZIP and checksum with a fixed
   version, artifact SHA-256 and source revision. Do not overwrite released bytes
   under the same version. Resolve SDK distribution rights before publication.

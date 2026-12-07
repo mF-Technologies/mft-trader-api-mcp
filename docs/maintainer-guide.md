@@ -66,6 +66,26 @@ Reopen the selected client with setup's launch command after saving its configur
 The Linux launcher requires `sh`, `curl` and standard GNU utilities. Record the
 installer and wheel SHA-256, OS and actual client build in the acceptance record.
 
+### Build the npm installer
+
+Use Node.js LTS with npm and build from the same verified wheel as the ZIP.
+Start with an empty output directory and pack the generated files:
+
+```sh
+python scripts/build_installers.py --wheel <built-wheel-path> --bundled-wheel --npm --output-dir dist/npm-installer
+npm pack ./dist/npm-installer --ignore-scripts --pack-destination dist
+```
+
+Run `npx ./dist/mf-technologies-trader-api-mcp-<version>.tgz` in a terminal to
+exercise that artifact. Use a clean Windows and Linux user environment with
+Node.js and no preinstalled uv or Python. Confirm setup opens, the installed CLI
+can run from a new terminal, and setup reuses account and client settings when
+rerun. Record an actual read-only client check separately.
+
+The npm installer takes its version from `pyproject.toml`. Inspect the tarball
+contents and confirm the npm scope and publisher before approving publication.
+Verify the published command before updating the public Quick Start.
+
 ## Development setup
 
 Use Python 3.12 or newer in a virtual environment:

@@ -1,0 +1,17 @@
+{
+  "name": "@mf-technologies/trader-api-mcp",
+  "description": "Interactive installer for the mFT Trader API MCP adapter",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mF-Technologies/mft-trader-api-mcp.git"
+  },
+  "bin": {
+    "mft-trader-api-mcp": "install.cjs"
+  },
+  "files": ["install.cjs", "install.ps1", "install.sh"],
+  "os": ["win32", "linux"],
+  "publishConfig": {
+    "access": "public"
+  }
+}

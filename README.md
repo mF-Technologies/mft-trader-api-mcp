@@ -35,6 +35,8 @@ or live trades for human approval.
 
 Enter credentials in the wizard or the local account file.
 
+See the [npm installer status and Node.js prerequisites](docs/package-installation.md#npm-installer).
+
 To revisit setup from a new terminal, run `trader-api-mcp-setup`. It reuses the
 account settings saved in `~/.mft-trader-api/.env`.
 After a machine restart, run `trader-api-mcp-http start` before opening your
