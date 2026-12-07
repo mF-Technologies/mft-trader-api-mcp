@@ -1,0 +1,128 @@
+$ErrorActionPreference = 'Stop'
+$wheelUrl = '@WHEEL_URL@'
+$wheelName = '@WHEEL_NAME@'
+$wheelHash = '@WHEEL_SHA256@'
+$packageIndex = '@PACKAGE_INDEX@'
+$uvVersion = [version]'@UV_VERSION@'
+
+function Get-Download([string]$Url, [string]$Destination) {
+    $curlArgs = @(
+        '--disable', '--fail', '--silent', '--show-error', '--location',
+        '--proto', '=https', '--proto-redir', '=https', '--connect-timeout', '15',
+        '--max-time', '120', '--output', $Destination, $Url
+    )
+    & curl.exe @curlArgs
+    if ($LASTEXITCODE -ne 0) { throw 'Download failed. Check network access and rerun.' }
+}
+
+function Test-Uv([string]$Executable) {
+    if (-not $Executable -or -not (Test-Path -LiteralPath $Executable -PathType Leaf)) {
+        return $false
+    }
+    $output = & $Executable --version 2>$null
+    return ($LASTEXITCODE -eq 0 -and $output -match '^uv ([0-9]+\.[0-9]+\.[0-9]+)( |$)' -and
+        [version]$Matches[1] -ge $uvVersion)
+}
+
+function Test-Wheel([string]$FilePath) {
+    if (-not (Test-Path -LiteralPath $FilePath -PathType Leaf)) { return $false }
+    $sha256 = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [System.IO.File]::OpenRead($FilePath)
+        try {
+            $hash = [System.BitConverter]::ToString($sha256.ComputeHash($stream)).Replace('-', '')
+            return $hash -eq $wheelHash
+        } finally {
+            $stream.Dispose()
+        }
+    } finally {
+        $sha256.Dispose()
+    }
+}
+
+if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { throw 'Use this installer on Windows.' }
+if (-not $env:USERPROFILE) { throw 'Set USERPROFILE to your user directory and rerun.' }
+$installRoot = Join-Path $env:USERPROFILE '.mft-trader-api'
+$uvBin = Join-Path $installRoot "uv/$uvVersion"
+$wheelDir = Join-Path $installRoot "packages/$($wheelHash.Substring(0, 24))"
+$scratch = Join-Path $installRoot ".install-$([guid]::NewGuid())"
+$previousPath = $env:Path
+$previousUvDir = $env:UV_UNMANAGED_INSTALL
+$exitCode = 1
+try {
+    New-Item -ItemType Directory -Path $scratch -Force | Out-Null
+    $uv = (Get-Command uv.exe -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1).Source
+    if (-not (Test-Uv $uv)) {
+        $uv = Join-Path $uvBin 'uv.exe'
+        if (-not (Test-Uv $uv)) {
+            Write-Host "Installing uv $uvVersion for your user account..."
+            $uvScript = Join-Path $scratch 'uv-install.ps1'
+            Get-Download "https://astral.sh/uv/$uvVersion/install.ps1" $uvScript
+            $env:UV_UNMANAGED_INSTALL = $uvBin
+            $powerShellName = if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh.exe' } else { 'powershell.exe' }
+            $previousModulePath = $env:PSModulePath
+            try {
+                # Use the child shell's built-in modules even when started from a different edition.
+                $env:PSModulePath = Join-Path $PSHOME 'Modules'
+                & (Join-Path $PSHOME $powerShellName) -NoProfile -ExecutionPolicy Bypass -File $uvScript
+                if ($LASTEXITCODE -ne 0) { throw 'uv installation failed. Check the output and rerun.' }
+            } finally {
+                $env:PSModulePath = $previousModulePath
+            }
+            $env:UV_UNMANAGED_INSTALL = $previousUvDir
+            if (-not (Test-Uv $uv)) { throw 'uv is unavailable after installation.' }
+        }
+    }
+    $wheel = Join-Path $wheelDir $wheelName
+    if (-not (Test-Wheel $wheel)) {
+        $stagedWheel = Join-Path $scratch 'candidate.whl'
+        if ($wheelUrl) {
+            Write-Host "Downloading and verifying $wheelName..."
+            Get-Download $wheelUrl $stagedWheel
+        } else {
+            $bundledWheel = Join-Path $PSScriptRoot $wheelName
+            if (-not (Test-Path -LiteralPath $bundledWheel -PathType Leaf)) {
+                throw 'Bundled wheel missing. Extract the complete review bundle before running setup.'
+            }
+            Copy-Item -LiteralPath $bundledWheel -Destination $stagedWheel
+        }
+        if (-not (Test-Wheel $stagedWheel)) {
+            throw 'MCP package SHA-256 mismatch. Get a verified installer from the release owner.'
+        }
+        New-Item -ItemType Directory -Path $wheelDir -Force | Out-Null
+        Move-Item -LiteralPath $stagedWheel -Destination $wheel -Force
+    }
+
+    Write-Host 'Installing Trader API MCP commands for your user account...'
+    $installArgs = @(
+        'tool', 'install', '--no-config', '--managed-python', '--python', '3.12',
+        '--index', $packageIndex, '--default-index', 'https://pypi.org/simple',
+        '--index-strategy', 'first-index', $wheel
+    )
+    & $uv @installArgs
+    if ($LASTEXITCODE -ne 0) { throw 'Could not install Trader API MCP commands.' }
+    $toolBin = & $uv tool dir --bin --no-config
+    if ($LASTEXITCODE -ne 0 -or -not $toolBin) { throw 'Could not locate the installed commands.' }
+    $setup = Join-Path $toolBin 'trader-api-mcp-setup.exe'
+    if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) { throw 'The setup command is missing.' }
+    & $uv tool update-shell --no-config
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warning "If a new terminal cannot find the commands, use the executables in $toolBin."
+    }
+    $env:Path = "$toolBin;$(Split-Path -Parent $uv);$previousPath"
+    Write-Host 'Open a new terminal after setup to use the installed commands.'
+    & $setup @args
+    $exitCode = $LASTEXITCODE
+} catch {
+    Write-Error -Message "MCP setup could not continue. $($_.Exception.Message)" -ErrorAction Continue
+} finally {
+    $env:Path = $previousPath
+    $env:UV_UNMANAGED_INSTALL = $previousUvDir
+    foreach ($name in @('uv-install.ps1', 'candidate.whl')) {
+        $file = Join-Path $scratch $name
+        if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force }
+    }
+    if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch }
+}
+exit $exitCode

@@ -1,0 +1,75 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mft-trader-api-mcp"
+version = "0.1.0"
+description = "Local MCP adapter for the mFT Trader API."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.15"
+dependencies = [
+  "anyio>=4.5,<5",
+  "httpx>=0.27,<1",
+  "httpx-sse>=0.4,<1",
+  "mcp>=1.13,<2",
+  "pydantic>=2.9,<3",
+  "python-dotenv>=1.2.2,<2",
+  "pywin32>=310; sys_platform == 'win32'",
+  "requests>=2.32,<3",
+  "starlette>=0.40,<2",
+  "uvicorn>=0.31,<1",
+  "talipp==2.7.0",
+  "tomlkit>=0.13,<1",
+  "trader-api-examples[prices] @ https://github.com/mF-Technologies/trader-api-client-starter-kit/archive/3b4be7612f0b772c1b5f0a0b575060f46c43df15.zip#sha256=05e6456bb679d7dde1af97347503bdf72b0b2b94152314c3b0ab1ed7de10d3fc",
+]
+
+[project.optional-dependencies]
+dev = [
+  "build>=1.2,<2",
+  "hatchling>=1.27,<2",
+  "mcp[cli]>=1.24,<2",
+  "mypy>=1.15,<2",
+  "pytest>=8.3,<9",
+  "pytest-asyncio>=0.25,<1",
+  "ruff>=0.11,<1",
+]
+
+[project.scripts]
+trader-api-mcp = "trader_api_mcp.server:main"
+trader-api-mcp-config = "trader_api_mcp.host_config:main"
+trader-api-mcp-init = "trader_api_mcp.onboarding:main"
+trader-api-mcp-health = "trader_api_mcp.health_check:main"
+trader-api-mcp-setup = "trader_api_mcp.setup:main"
+trader-api-mcp-http = "trader_api_mcp.local_service:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/trader_api_mcp"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src/trader_api_mcp", "/pyproject.toml", "/README.md", "/LICENSE"]
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["tests"]
+asyncio_mode = "auto"
+markers = [
+  "contract_replay: API response-contract and reconciliation regression matrix",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["trader_api_mcp"]

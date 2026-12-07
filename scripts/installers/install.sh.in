@@ -1,0 +1,99 @@
+#!/bin/sh
+set -eu
+
+wheel_url='@WHEEL_URL@'
+wheel_name='@WHEEL_NAME@'
+wheel_sha256='@WHEEL_SHA256@'
+package_index='@PACKAGE_INDEX@'
+uv_version='@UV_VERSION@'
+
+fail() {
+    printf 'MCP setup: %s\n' "$1" >&2
+    exit 1
+}
+
+[ "$(uname -s)" = Linux ] || fail 'Use this installer on Linux.'
+command -v curl >/dev/null 2>&1 || fail 'Install curl with your distribution package manager, then rerun.'
+command -v sha256sum >/dev/null 2>&1 || fail 'Install sha256sum (coreutils), then rerun.'
+[ -n "$HOME" ] || fail 'Set HOME to your user directory and rerun.'
+
+download() {
+    curl --disable --fail --silent --show-error --location \
+        --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 120 \
+        --output "$2" "$1"
+}
+
+uv_supported() {
+    version=$("$1" --version 2>/dev/null) || return 1
+    printf '%s\n' "$version" | awk -v minimum="$uv_version" '
+        BEGIN { split(minimum, required, ".") }
+        $1 == "uv" && $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+$/ {
+            split($2, actual, ".")
+            for (i = 1; i <= 3; i++) {
+                if (actual[i] + 0 > required[i] + 0) exit 0
+                if (actual[i] + 0 < required[i] + 0) exit 1
+            }
+            exit 0
+        }
+        { exit 1 }
+    '
+}
+
+install_root="$HOME/.mft-trader-api"
+uv_bin="$install_root/uv/$uv_version"
+wheel_dir="$install_root/packages/$wheel_sha256"
+umask 077
+mkdir -p "$wheel_dir"
+scratch=$(mktemp -d "$wheel_dir/.install.XXXXXXXX")
+trap 'rm -f -- "$scratch/uv-install.sh" "$scratch/$wheel_name"; rmdir -- "$scratch"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+uv_command=$(command -v uv || true)
+if [ -z "$uv_command" ] || ! uv_supported "$uv_command"; then
+    uv_command="$uv_bin/uv"
+    if ! uv_supported "$uv_command"; then
+        printf 'Installing uv %s for your user account...\n' "$uv_version"
+        download "https://astral.sh/uv/$uv_version/install.sh" "$scratch/uv-install.sh" \
+            || fail 'Could not download uv. Check network access and rerun.'
+        UV_UNMANAGED_INSTALL="$uv_bin" sh "$scratch/uv-install.sh" \
+            || fail 'Could not install uv. Check the installer output and rerun.'
+        uv_supported "$uv_command" || fail 'uv is unavailable after installation.'
+    fi
+fi
+verify_wheel() {
+    [ -f "$1" ] && printf '%s  %s\n' "$wheel_sha256" "$wheel_name" |
+        (cd "$(dirname -- "$1")" && sha256sum --check --status)
+}
+
+wheel="$wheel_dir/$wheel_name"
+if ! verify_wheel "$wheel"; then
+    if [ -n "$wheel_url" ]; then
+        printf 'Downloading and verifying %s...\n' "$wheel_name"
+        download "$wheel_url" "$scratch/$wheel_name" \
+            || fail 'Could not download the MCP package. Check network access and rerun.'
+    else
+        bundled_wheel="$(dirname -- "$0")/$wheel_name"
+        [ -f "$bundled_wheel" ] \
+            || fail 'Bundled wheel missing. Extract the complete review bundle before running setup.'
+        cp -- "$bundled_wheel" "$scratch/$wheel_name"
+    fi
+    verify_wheel "$scratch/$wheel_name" || fail 'MCP package SHA-256 mismatch. Get a verified installer from the release owner.'
+    mv -f -- "$scratch/$wheel_name" "$wheel"
+fi
+
+printf 'Installing Trader API MCP commands for your user account...\n'
+"$uv_command" tool install --no-config --managed-python --python 3.12 \
+    --index "$package_index" --default-index https://pypi.org/simple --index-strategy first-index \
+    "$wheel" || fail 'Could not install Trader API MCP commands.'
+tool_bin=$("$uv_command" tool dir --bin --no-config) || fail 'Could not locate the installed commands.'
+[ -n "$tool_bin" ] || fail 'Could not locate the installed commands.'
+[ -x "$tool_bin/trader-api-mcp-setup" ] || fail 'The setup command is missing.'
+# uv uses SHELL to choose the user's startup file. Some login environments leave it unset.
+if ! SHELL="${SHELL:-/bin/sh}" "$uv_command" tool update-shell --no-config; then
+    printf 'If a new terminal cannot find the commands, use the executables in %s.\n' \
+        "$tool_bin" >&2
+fi
+export PATH="$tool_bin:$(dirname -- "$uv_command"):$PATH"
+printf 'Open a new terminal after setup to use the installed commands.\n'
+"$tool_bin/trader-api-mcp-setup" "$@"

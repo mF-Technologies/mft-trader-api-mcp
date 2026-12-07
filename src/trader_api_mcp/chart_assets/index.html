@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Candles | mFT</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/assets/viewer.css">
+  <script defer src="/assets/lightweight-charts.js"></script>
+  <script defer src="/assets/viewer.js"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="https://mf-technologies.github.io/Developers-Platform/" target="_blank" rel="noopener noreferrer">mFT</a>
+    <h1>Candles</h1>
+    <span class="scope">Local snapshot</span>
+  </header>
+  <main>
+    <form id="selection" aria-label="Chart selection">
+      <label>Contract<input id="contract" name="contract" maxlength="64" required autocomplete="off" spellcheck="false" aria-label="API contract code"></label>
+      <label>Period<select id="period" name="period_type" aria-label="Period"></select></label>
+      <label>Candles<input id="count" name="count" type="number" min="2" max="1000" step="1" value="200" required></label>
+      <button type="submit" id="refresh" title="Load selected candles" aria-label="Load selected candles"><img src="/assets/refresh-cw.svg" alt="">Refresh</button>
+    </form>
+    <section class="series" aria-labelledby="series-title">
+      <div class="series-heading"><h2 id="series-title">Candles</h2><span id="quality" role="status">Loading</span></div>
+      <div id="ohlc" aria-live="off"><span>O <b id="o">--</b></span><span>H <b id="h">--</b></span><span>L <b id="l">--</b></span><span>C <b id="c">--</b></span><span id="candle-time">--</span></div>
+      <div id="chart-region"><div id="chart" aria-label="Candlestick chart"></div><p id="empty" role="status">Loading candles...</p></div>
+      <p id="warning" role="status" hidden></p>
+      <div class="metadata"><span id="range">--</span><span id="checked">--</span></div>
+    </section>
+  </main>
+  <footer><span>CHART_SERVER <span id="bar-count"></span> | UTC</span><a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView Lightweight Charts&#8482; | Copyright (c) 2025 TradingView, Inc.</a><a href="/assets/NOTICE.lightweight-charts" target="_blank" rel="noopener">Notice</a></footer>
+</body>
+</html>

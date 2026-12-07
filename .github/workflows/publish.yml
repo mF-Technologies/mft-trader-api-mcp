@@ -1,0 +1,150 @@
+name: Publish Python package
+
+on:
+  workflow_dispatch:
+    inputs:
+      index:
+        description: Python package index
+        required: true
+        type: choice
+        options:
+          - testpypi
+          - pypi
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify source on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Install maintainer tools
+        run: python -m pip install --isolated ".[dev]" --index-url https://pypi.org/simple --extra-index-url https://mf-technologies.github.io/Python-package-repositories/simple/
+
+      - name: Regression checks
+        run: python -m pytest
+
+      - name: Lint
+        run: python -m ruff check .
+
+      - name: Types
+        run: python -m mypy src
+
+  build:
+    name: Build and validate distributions
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify publication ref
+        env:
+          RELEASE_INDEX: ${{ inputs.index }}
+          RELEASE_REF: ${{ github.ref }}
+        run: |
+          python - <<'PY'
+          import os
+          import tomllib
+          from pathlib import Path
+
+          index = os.environ["RELEASE_INDEX"]
+          if index == "testpypi":
+              expected = "refs/heads/main"
+          elif index == "pypi":
+              version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
+              expected = f"refs/tags/v{version}"
+          else:
+              raise SystemExit(f"Unknown package index {index!r}")
+
+          actual = os.environ["RELEASE_REF"]
+          if actual != expected:
+              raise SystemExit(f"For {index}, select {expected!r}, got {actual!r}")
+          PY
+
+      - name: Build wheel and source distribution
+        run: |
+          python -m pip install --isolated ".[dev]" build twine --index-url https://pypi.org/simple --extra-index-url https://mf-technologies.github.io/Python-package-repositories/simple/
+          python -m build --sdist --wheel
+          python -m twine check dist/*
+
+      - name: Clean package installation check
+        run: python scripts/verify_package_installation.py --artifact-dir dist --report runtime/package-check.json
+
+      - name: Store distributions
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: python-package-distributions
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-testpypi:
+    name: Publish to TestPyPI
+    if: inputs.index == 'testpypi' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/mft-trader-api-mcp
+    permissions:
+      id-token: write
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: python-package-distributions
+          path: dist/
+
+      - name: Publish to TestPyPI
+        uses: pypa/gh-action-pypi-publish@ec4db0b4ddc65acdf4bff5fa45ac92d78b56bdf0 # v1.9.0
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  publish-pypi:
+    name: Publish to PyPI
+    if: inputs.index == 'pypi' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/mft-trader-api-mcp
+    permissions:
+      id-token: write
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: python-package-distributions
+          path: dist/
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@ec4db0b4ddc65acdf4bff5fa45ac92d78b56bdf0 # v1.9.0

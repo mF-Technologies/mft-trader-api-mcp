@@ -1,0 +1,16 @@
+# Changelog
+
+## 0.1.0
+
+- Local HTTP MCP server with account, quote, chart, history and market-status tools.
+- Read-only defaults and account-bound preparation, approval and reconciliation
+  for demo market trades and opening Limit/Stop pending orders.
+- Guided Windows and Linux installers with Local HTTP setup for Codex, Cursor
+  and Claude Code. The installed commands cover setup, health checks and server
+  management.
+- Git-free installation checks on the built wheel and source distribution,
+  including dependency provenance and observed license metadata.
+- Apache-2.0 license for this adapter, with support, security and rollback guides.
+
+See [host acceptance](docs/host-acceptance.md) for verification scope and
+[installation](docs/package-installation.md) for release downloads.
