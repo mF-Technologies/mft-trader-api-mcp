@@ -8,7 +8,6 @@ import httpx
 import pytest
 from mcp.shared.memory import create_connected_server_and_client_session
 from mcp.types import ElicitResult
-from trader_api_examples.api import ApiError
 
 from trader_api_mcp.approval import mutation_request
 from trader_api_mcp.backend import TraderBackend
@@ -23,6 +22,7 @@ from trader_api_mcp.config import Settings
 from trader_api_mcp.models import ExecutionState, Freshness, Quote
 from trader_api_mcp.server import create_server
 from trader_api_mcp.telegram_demo import EXECUTION_TOOLS, TelegramDemoError, TelegramDemoHost
+from trader_api_mcp.trader_client import ApiError
 
 
 def backend_for(tmp_path):

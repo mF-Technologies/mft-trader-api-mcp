@@ -3,10 +3,9 @@
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-from trader_api_examples.api import ApiError
-
 from trader_api_mcp.backend import TraderBackend
 from trader_api_mcp.server import create_server
+from trader_api_mcp.trader_client import ApiError
 
 
 async def start(self):

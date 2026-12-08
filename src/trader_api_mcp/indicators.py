@@ -7,10 +7,10 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from talipp.indicators import EMA, RSI, SMA  # type: ignore[import-untyped]
-from trader_api_examples.api import PERIOD_DURATION
 
 from .market_data import assess_bars
 from .models import Freshness, HistoricalBars
+from .trader_client import PERIOD_DURATION
 
 Window = Annotated[int, Field(strict=True, ge=2, le=250)]
 

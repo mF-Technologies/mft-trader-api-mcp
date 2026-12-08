@@ -8,7 +8,6 @@ import httpx
 import pytest
 from mcp.shared.memory import create_connected_server_and_client_session
 from mcp.types import ElicitResult
-from trader_api_examples.api import ApiError, TraderApiClient
 
 from trader_api_mcp.backend import TraderBackend
 from trader_api_mcp.config import Settings
@@ -16,6 +15,7 @@ from trader_api_mcp.market_data import ObservedPriceSession
 from trader_api_mcp.market_orders import assess_protection, market_protection_fields
 from trader_api_mcp.models import ExecutionState, Freshness, Quote
 from trader_api_mcp.server import create_server
+from trader_api_mcp.trader_client import ApiError, TraderApiClient
 
 
 def quote(**changes):
@@ -104,6 +104,40 @@ async def execute(backend, intent, approved=True):
 
 def writes(client):
     return [call for call in client._request.await_args_list if call.args[0] == "POST"]
+
+
+@pytest.mark.contract_replay
+@pytest.mark.parametrize("protected", [False, True])
+async def test_market_netting_receipt_survives_journal_reload(sandbox, protected):
+    backend, client, state = sandbox
+    if protected:
+        intent = await prepare(backend)
+    else:
+        intent = await backend.prepare_market_order("LLG", 10, "BUY", 120)
+    state.publish = False
+    state.response = httpx.Response(200, json={"netting": True, "liquidateRef": "813"})
+
+    result = await execute(backend, intent)
+    assert result.details["liquidation_reference"] == "813"
+    assert result.details["netting"] is True
+    assert result.confirmation_evidence == "BACKEND_REFERENCE"
+    assert result.reference is None
+    assert result.state == (ExecutionState.UNKNOWN if protected else ExecutionState.EXECUTED)
+    assert result.next_safe_action == ("MANUAL_REVIEW" if protected else "NONE")
+    if protected:
+        assert result.protection.status == "UNKNOWN"
+        assert result.protection.requested == intent.details
+
+    reads_and_writes = list(client._request.await_args_list)
+    restarted = TraderBackend(backend.settings)
+    restarted._client = client
+    restarted._load_journal()
+    assert await restarted.refresh_client_order_status(result.client_order_id) == result
+    assert await execute(restarted, intent) == result
+    assert client._request.await_args_list == reads_and_writes
+    assert len(writes(client)) == 1
+    assert not any(call.args[1].endswith(("/getOrderToday", "/positionDetail"))
+                   for call in reads_and_writes)
 
 
 @pytest.mark.parametrize(("side", "tp", "sl"), [("BUY", 110, 90), ("SELL", 90, 110)])
@@ -1082,11 +1116,9 @@ async def test_dispatch_rechecks_quote_after_authentication(auth_dispatch, stage
 async def test_dispatch_uses_current_receive_age_not_the_previous_fresh_label(
     auth_dispatch, stage,
 ):
-    from trader_api_examples.config import AppConfig
-
     backend, client, state = auth_dispatch
     clock = [0.0]
-    session = ObservedPriceSession(AppConfig(environment="demo"), clock=lambda: clock[0])
+    session = ObservedPriceSession(backend.settings, clock=lambda: clock[0])
     session._client = SimpleNamespace(get_price_info=lambda _: SimpleNamespace(
         bid=100, ask=100.5, tag="quote-tag",
     ))
@@ -1170,7 +1202,7 @@ async def test_non_401_ambiguity_never_retries_the_protected_submission(auth_dis
 async def test_failed_token_refresh_does_not_repeat_the_protected_trade(
     auth_dispatch, monkeypatch,
 ):
-    monkeypatch.setattr("trader_api_examples.api.TOKEN_EXCHANGE_RETRY_DELAY_SECONDS", 0)
+    monkeypatch.setattr("trader_api_mcp.trader_client.TOKEN_EXCHANGE_RETRY_DELAY_SECONDS", 0)
     backend, client, state = auth_dispatch
     intent = await prepare(backend)
     state.reject_first = True

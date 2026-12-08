@@ -10,13 +10,6 @@ from typing import Any, cast
 from urllib.parse import quote
 
 from requests.exceptions import RequestException
-from trader_api_examples.api import (
-    ApiError,
-    _record_client_order_id,
-    _record_matches_trade,
-    _record_ref,
-    _unique_record_ref,
-)
 
 from .account_review import (
     AccountReview,
@@ -79,6 +72,15 @@ from .risk import (
     summarize_exposure,
 )
 from .risk_estimates import TradeRiskEstimate, TradeRiskRequest, calculate_trade_risk
+from .trader_client import (
+    PERIOD_DURATION,
+    ApiError,
+    MarketNettingReceipt,
+    _record_client_order_id,
+    _record_matches_trade,
+    _record_ref,
+    _unique_record_ref,
+)
 
 _PendingIntent = PendingIntent
 
@@ -128,8 +130,7 @@ class TraderBackend:
         return self._journal.results
 
     async def start(self) -> None:
-        from trader_api_examples.api import TraderApiClient
-        from trader_api_examples.config import AppConfig, EndpointsConfig, Secrets
+        from .trader_client import TraderApiClient
 
         if self._client is not None and self._price_session is not None:
             return
@@ -142,24 +143,9 @@ class TraderBackend:
                 chart_server_url=self.settings.chart_server_url,
                 api_key=self.settings.api_key,
             )
-            price_config = AppConfig(
-                environment=self.settings.environment,
-                endpoints=EndpointsConfig(
-                    web_proxy_url=self.settings.web_proxy_url,
-                    fxserver_rest_url=self.settings.fxserver_rest_url,
-                    chart_server_url=self.settings.chart_server_url,
-                    fxserver_ws_url=self.settings.fxserver_ws_url,
-                    price_agent_ws_url=self.settings.price_agent_ws_url,
-                ),
-                secrets=Secrets(
-                    api_key=self.settings.api_key,
-                    username=self.settings.username,
-                    trade_key=self.settings.trade_key,
-                ),
-            )
             # Keep the REST client usable when the optional price stream is down.
             # PriceStreamSession connects lazily when a quote is requested.
-            self._price_session = ObservedPriceSession(price_config)
+            self._price_session = ObservedPriceSession(self.settings)
         except BaseException:
             await self.close()
             raise
@@ -241,7 +227,7 @@ class TraderBackend:
         self, method: str, base_url: str, path: str, *,
         before_send: Callable[[], Awaitable[None]] | None = None, **kwargs: Any,
     ) -> Any:
-        """Send an authenticated request through the Starter Kit boundary."""
+        """Send an authenticated request through the Trader API client."""
         client = self._require_client()
         request = getattr(client, "_request", None)
         auth_headers = getattr(client, "_auth_headers", None)
@@ -606,8 +592,6 @@ class TraderBackend:
         return AnalysisBatch(results=results)
 
     async def market_status(self, contract: str, period_type: int) -> MarketStatus:
-        from trader_api_examples.api import PERIOD_DURATION
-
         contract = _market_contract(contract)
         if period_type not in PERIOD_DURATION:
             raise ValueError("Unsupported bar period.")
@@ -770,6 +754,8 @@ class TraderBackend:
                 return result
         finally:
             self._submission_in_progress.discard(intent_id)
+        if isinstance(reference, MarketNettingReceipt):
+            return self._store_market_netting_result(pending, reference)
         if reference:
             result = ExecutionResult(
                 intent_id=intent_id,
@@ -782,6 +768,31 @@ class TraderBackend:
             self._store_result(intent_id, result)
             return result
         return await self._reconcile_result(intent_id, max_attempts=1)
+
+    def _store_market_netting_result(
+        self, pending: _PendingIntent, receipt: MarketNettingReceipt,
+    ) -> ExecutionResult:
+        intent = pending.intent
+        protected = bool(intent.details)
+        result = ExecutionResult(
+            intent_id=intent.intent_id,
+            state=ExecutionState.UNKNOWN if protected else ExecutionState.EXECUTED,
+            operation="market_order", client_order_id=pending.client_order_id,
+            message=(
+                "The API confirmed a netting liquidation. Review the requested protection manually."
+                if protected else "The API confirmed the market order as a netting liquidation."
+            ),
+            details={
+                "submission_status_code": 200,
+                "netting": True,
+                "liquidation_reference": receipt.liquidation_reference,
+            },
+            confirmation_evidence="BACKEND_REFERENCE",
+            next_safe_action="MANUAL_REVIEW" if protected else "NONE",
+            protection=ProtectionEvidence(requested=intent.details) if protected else None,
+        )
+        self._store_result(intent.intent_id, result)
+        return result
 
     async def _execute_protected_market_order(self, pending: _PendingIntent) -> ExecutionResult:
         intent = pending.intent
@@ -837,7 +848,12 @@ class TraderBackend:
             self._store_result(intent.intent_id, result)
         else:
             payload = self._optional_response_json(response)
-            value = payload.get("dealRef") if isinstance(payload, dict) else None
+            if receipt := MarketNettingReceipt.parse(response.status_code, payload):
+                return self._store_market_netting_result(pending, receipt)
+            value = (
+                payload.get("dealRef")
+                if isinstance(payload, dict) and payload.get("netting") is not True else None
+            )
             reference = (
                 value.strip() if isinstance(value, str) and value.strip() else None
             ) if response.status_code == 200 else None
@@ -1623,6 +1639,8 @@ class TraderBackend:
         if result is not self._results.get(intent_id):
             return result
         if result is None or result.state != ExecutionState.UNKNOWN:
+            return result
+        if result.operation == "market_order" and result.details.get("netting") is True:
             return result
         return await self._reconcile_result(intent_id)
 

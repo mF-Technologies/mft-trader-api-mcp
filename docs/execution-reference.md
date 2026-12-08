@@ -270,6 +270,12 @@ Execution results expose:
 | `next_safe_action` | `NONE`, `CHECK_EXECUTION_STATUS`, `REVIEW_REJECTION`, or `MANUAL_REVIEW` |
 | `retry_after_seconds` | Advisory delay before checking the same intent again; normally 30 seconds for `UNKNOWN` |
 
+For a market order, HTTP `200` with `netting: true` and a liquidation
+reference confirms a netting liquidation. The journal stores the reference as
+`details.liquidation_reference`. If the order requested protection, the result
+retains the liquidation receipt and returns `MANUAL_REVIEW` for the unverified
+protection.
+
 When the read budget is exhausted, the result stays `UNKNOWN` and the journal
 is retained. There is no background polling or automatic resubmission. For
 `CHECK_EXECUTION_STATUS`, wait the advisory delay, then check the same intent.

@@ -6,7 +6,6 @@ from unittest.mock import AsyncMock
 import pytest
 from pydantic import ValidationError
 from test_risk_summary import backend_with_reads, settings
-from trader_api_examples.api import ApiError
 
 from trader_api_mcp.models import Freshness, Quote
 from trader_api_mcp.risk import summarize_exposure
@@ -16,6 +15,7 @@ from trader_api_mcp.risk_estimates import (
     calculate_trade_risk,
 )
 from trader_api_mcp.server import create_server
+from trader_api_mcp.trader_client import ApiError
 
 NOW = 1_000_000
 

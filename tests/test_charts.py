@@ -5,12 +5,12 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 from pydantic import ValidationError
-from trader_api_examples.api import ApiError
 
 from trader_api_mcp.chart_viewer import ASSETS, ChartViewer
 from trader_api_mcp.charts import PERIOD_LABELS, ChartRequest, chart_data
 from trader_api_mcp.market_data import assess_bars
 from trader_api_mcp.models import HistoricalBars
+from trader_api_mcp.trader_client import ApiError
 
 
 def history(**overrides) -> HistoricalBars:

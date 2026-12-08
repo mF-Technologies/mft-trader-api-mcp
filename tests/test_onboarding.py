@@ -7,7 +7,6 @@ from unittest.mock import AsyncMock
 
 import pytest
 from requests.exceptions import ConnectTimeout
-from trader_api_examples.api import ApiError
 
 from trader_api_mcp import account_files, health_check, onboarding
 from trader_api_mcp.backend import TraderBackend
@@ -18,6 +17,7 @@ from trader_api_mcp.onboarding import (
     load_account_settings,
     main,
 )
+from trader_api_mcp.trader_client import ApiError
 
 
 @pytest.fixture

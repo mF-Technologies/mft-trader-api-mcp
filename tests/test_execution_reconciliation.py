@@ -5,12 +5,12 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
-from trader_api_examples.api import ApiError, TraderApiClient
 
 from trader_api_mcp.backend import TraderBackend, _PendingIntent
 from trader_api_mcp.config import Settings
 from trader_api_mcp.models import ExecutionResult, ExecutionState, OrderIntent, PositionReduction
 from trader_api_mcp.pending_orders import read_order_state
+from trader_api_mcp.trader_client import ApiError, TraderApiClient
 
 
 def backend_for(tmp_path) -> TraderBackend:

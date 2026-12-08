@@ -12,7 +12,6 @@ import pytest
 from mcp.server.fastmcp.exceptions import ToolError
 from mcp.shared.memory import create_connected_server_and_client_session
 from mcp.types import ElicitResult
-from trader_api_examples.api import ApiError, TraderApiClient
 
 from trader_api_mcp.approval import approval_signature
 from trader_api_mcp.backend import TraderBackend
@@ -25,6 +24,7 @@ from trader_api_mcp.config import Settings
 from trader_api_mcp.models import ExecutionState, Freshness, OrderIntent, Quote
 from trader_api_mcp.server import create_server
 from trader_api_mcp.telegram_demo import EXECUTION_TOOLS
+from trader_api_mcp.trader_client import ApiError, TraderApiClient
 
 
 @pytest.fixture

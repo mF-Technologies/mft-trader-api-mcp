@@ -5,12 +5,12 @@ from unittest.mock import AsyncMock
 
 import pytest
 from pydantic import ValidationError
-from trader_api_examples.api import ApiError
 
 from trader_api_mcp.account_review import ActivityRequest, review_collection
 from trader_api_mcp.backend import TraderBackend
 from trader_api_mcp.config import Settings
 from trader_api_mcp.server import create_server
+from trader_api_mcp.trader_client import ApiError
 
 
 def position(ref=1):

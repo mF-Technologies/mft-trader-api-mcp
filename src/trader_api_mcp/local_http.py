@@ -71,7 +71,7 @@ def build_identity() -> str:
         digest.update(path.relative_to(root).as_posix().encode("utf-8") + b"\0")
         digest.update(hashlib.sha256(path.read_bytes()).digest())
     for dependency in ("mcp", "uvicorn", "httpx", "anyio", "python-dotenv", "pydantic",
-                       "trader-api-examples", "fxserverclientpython", "talipp"):
+                       "fxserverclientpython", "talipp"):
         try:
             installed = metadata.version(dependency)
         except metadata.PackageNotFoundError:

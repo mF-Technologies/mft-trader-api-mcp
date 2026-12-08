@@ -5,10 +5,9 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any, Literal, TypeGuard
 
-from trader_api_examples.api import _record_client_order_id, _record_ref
-
 from .market_orders import linked_protection_fields
 from .models import OrderIntent, PositionProtectionState
+from .trader_client import _record_client_order_id, _record_ref
 
 PREFIXES = ("takeProfit", "stopLoss")
 

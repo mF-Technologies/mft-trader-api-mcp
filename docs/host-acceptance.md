@@ -44,7 +44,7 @@ Keep one local acceptance record per host and candidate, with:
 
 - Date, host product and exact build (distinguish CLI from desktop app).
 - OS/architecture, Python version, adapter wheel version and SHA-256.
-- Installed `mcp`, Starter Kit and Price Agent SDK versions.
+- Installed `mcp` and Price Agent SDK versions.
 - Config selector/scope and whether other server entries were preserved.
 - Health result, authentication outcome and quote/bar data availability.
 - Account/quote tool names, requested contract code, result categories and

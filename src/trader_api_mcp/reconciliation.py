@@ -4,9 +4,8 @@ import asyncio
 import time
 from collections.abc import Awaitable, Callable
 
-from trader_api_examples.api import ApiError
-
 from .models import ExecutionResult, ExecutionState
+from .trader_client import ApiError
 
 MAX_ATTEMPTS = 3
 RETRY_DELAY_SECONDS = 1.0

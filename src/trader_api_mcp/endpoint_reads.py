@@ -14,10 +14,10 @@ from httpx_sse import SSEError, aconnect_sse
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import Field
-from trader_api_examples.api import ApiError
-from trader_api_examples.position_sync import PositionUpdateNotification, parse_position_update
 
 from .backend import TraderBackend, _market_contract
+from .position_events import PositionUpdateNotification, parse_position_update
+from .trader_client import ApiError
 
 Currency = Literal["settle", "display"]
 ReportDate = Annotated[date, Field(description="Report date in YYYY-MM-DD format.")]

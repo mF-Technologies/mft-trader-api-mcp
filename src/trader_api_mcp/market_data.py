@@ -5,14 +5,13 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from trader_api_examples.api import PERIOD_DURATION
-from trader_api_examples.price_client import PriceStreamSession
-
 from .models import Freshness, HistoricalBars
+from .price_session import PriceStreamSession
+from .trader_client import PERIOD_DURATION
 
 
 class ObservedPriceSession(PriceStreamSession):
-    """Add per-contract receive-time evidence to the pinned Starter Kit client."""
+    """Track when the local process received the last update for each contract."""
 
     def __init__(
         self, *args: Any, wall_clock: Callable[[], float] = time.time, **kwargs: Any
@@ -49,8 +48,10 @@ class ObservedPriceSession(PriceStreamSession):
         )
 
     async def close(self) -> None:
-        self._observations.clear()
-        await super().close()
+        try:
+            await super().close()
+        finally:
+            self._observations.clear()
 
 
 def assess_bars(

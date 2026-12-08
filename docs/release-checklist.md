@@ -21,11 +21,10 @@ platforms in the release notes.
 
 ## Python package publication
 
-The package currently pins the Starter Kit through a GitHub archive URL in
-`pyproject.toml`. Before using a public index, use a versioned, index-resolvable
-dependency chain for the Starter Kit and Price Agent SDK. Verify installation in
-a clean environment using the indexes documented for the release. See the
-[Python Packaging guide on direct references](https://packaging.python.org/en/latest/specifications/version-specifiers/#direct-references).
+`pyproject.toml` pins the Price Agent SDK as a versioned dependency. Verify
+installation in a clean environment using the indexes documented for the
+release. A Quick Start that uses only PyPI requires the pinned SDK version to
+resolve from PyPI.
 
 The repository workflow at `.github/workflows/publish.yml` owns package
 publication. It builds the wheel and source distribution once, checks both

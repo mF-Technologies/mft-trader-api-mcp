@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import importlib.metadata
+import importlib.util
 import io
 import json
 import os
@@ -244,8 +245,10 @@ async def probe() -> dict[str, object]:
     if set(runtime.iterdir()) != {journal_lock} or journal_lock.read_bytes():
         raise RuntimeError("Installed health check created an account execution journal.")
     dependencies = {name: importlib.metadata.version(name) for name in (
-        "mcp", "trader-api-examples", "fxserverclientpython", "talipp",
+        "mcp", "fxserverclientpython", "talipp",
     )}
+    if importlib.util.find_spec("trader_api_examples") is not None:
+        raise RuntimeError("The clean MCP installation includes the Starter Kit package.")
     # Read installed metadata: older pip reports omit modern license-expression fields.
     license_metadata = {
         distribution.metadata["Name"]: {

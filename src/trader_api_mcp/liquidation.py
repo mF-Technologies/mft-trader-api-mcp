@@ -8,10 +8,9 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from trader_api_examples.api import ApiError, _record_ref
-
 from .models import ExecutionResult, ExecutionState, OrderIntent, PositionReduction
 from .position_protection import position_identity, protection_reference
+from .trader_client import ApiError, _record_ref
 
 ReadPosition = Callable[[str], Awaitable[dict[str, Any] | None]]
 ReadPositions = Callable[[], Awaitable[list[dict[str, Any]]]]

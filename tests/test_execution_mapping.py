@@ -2,12 +2,12 @@ from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
-from trader_api_examples.api import ApiError
 
 from trader_api_mcp.backend import TraderBackend, _PendingIntent
 from trader_api_mcp.config import Settings
 from trader_api_mcp.models import ExecutionResult, ExecutionState, Freshness, OrderIntent, Quote
 from trader_api_mcp.pending_orders import read_order_state
+from trader_api_mcp.trader_client import ApiError
 
 
 @pytest.fixture(autouse=True)
@@ -251,9 +251,8 @@ async def test_unknown_execution_journal_survives_backend_restart(tmp_path) -> N
 
 
 async def test_start_keeps_rest_available_without_connecting_price_stream(monkeypatch) -> None:
-    import trader_api_examples.api as api_module
-
     import trader_api_mcp.backend as backend_module
+    from trader_api_mcp import trader_client as api_module
 
     class FakeClient:
         def __init__(self, **_: object) -> None:

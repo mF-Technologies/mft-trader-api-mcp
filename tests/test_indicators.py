@@ -4,11 +4,11 @@ from unittest.mock import AsyncMock
 import pytest
 from pydantic import ValidationError
 from test_market_data import settings
-from trader_api_examples.api import ApiError
 
 from trader_api_mcp.backend import TraderBackend
 from trader_api_mcp.indicators import AnalysisRequest
 from trader_api_mcp.market_data import assess_bars
+from trader_api_mcp.trader_client import ApiError
 
 
 def candles(closes, *, step=60):

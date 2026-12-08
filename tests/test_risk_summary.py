@@ -4,7 +4,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from trader_api_examples.api import ApiError
 
 from trader_api_mcp.backend import TraderBackend
 from trader_api_mcp.config import Settings
@@ -15,6 +14,7 @@ from trader_api_mcp.risk import (
     summarize_exposure,
 )
 from trader_api_mcp.server import create_server
+from trader_api_mcp.trader_client import ApiError
 
 
 def settings(tmp_path):

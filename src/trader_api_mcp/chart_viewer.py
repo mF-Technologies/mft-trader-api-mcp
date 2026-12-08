@@ -15,10 +15,10 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
-from trader_api_examples.api import ApiError
 
 from .charts import PERIOD_LABELS, CandleChart, ChartRequest, ChartView, chart_data
 from .models import HistoricalBars
+from .trader_client import ApiError
 
 HistoryReader = Callable[[str, int, int], Awaitable[HistoricalBars]]
 ASSETS = {

@@ -167,18 +167,15 @@ before distribution.
 
 ### Dependency provenance
 
-The Starter Kit dependency uses a public HTTPS source archive at commit
-`3b4be7612f0b772c1b5f0a0b575060f46c43df15`, with SHA-256
-`05e6456bb679d7dde1af97347503bdf72b0b2b94152314c3b0ab1ed7de10d3fc`.
-The dependency URL ends in `.zip` so both pip and uv can identify the archive
-format; the commit and archive hash remain fixed.
-Pip builds its wheel automatically without Git. Its Apache-2.0 license stays
-with that separate dependency; no Starter Kit source is copied into this MCP.
-The candidate dependency route supplies the pinned
-`fxserverclientpython==0.1.10`; public PyPI supplies supporting dependencies.
-Before public distribution, publish or otherwise approve every required
-dependency source and document the resulting fixed-version install route.
-Installation also needs network access to GitHub's Starter Kit archive service.
+The MCP owns its HTTP client, session handling, and tools. The Trader, WebProxy,
+and Realtime Chart operations follow the
+[Developer Platform OpenAPI specifications](https://github.com/mF-Technologies/Developers-Platform/tree/main/openapi).
+The HTTP client, position event parser, and price session were adapted from
+the Apache-2.0 [Starter Kit](https://github.com/mF-Technologies/trader-api-client-starter-kit/tree/3b4be7612f0b772c1b5f0a0b575060f46c43df15).
+
+The price session uses `fxserverclientpython==0.1.10` from the documented mFT
+package index. Public PyPI supplies the supporting dependencies. The clean
+installation probe checks that the MCP can start with these dependencies.
 
 ## Read-only preflight and smoke test
 

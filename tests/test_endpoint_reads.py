@@ -5,12 +5,12 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 from mcp.shared.memory import create_connected_server_and_client_session
-from trader_api_examples.api import TraderApiClient
 
 from trader_api_mcp.backend import TraderBackend
 from trader_api_mcp.config import Settings
 from trader_api_mcp.endpoint_reads import EndpointReads
 from trader_api_mcp.server import create_server
+from trader_api_mcp.trader_client import TraderApiClient
 
 
 @pytest.fixture

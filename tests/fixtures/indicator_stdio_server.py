@@ -3,11 +3,10 @@
 import time
 from unittest.mock import AsyncMock
 
-from trader_api_examples.api import PERIOD_DURATION, ApiError
-
 from trader_api_mcp.backend import TraderBackend
 from trader_api_mcp.market_data import assess_bars
 from trader_api_mcp.server import create_server
+from trader_api_mcp.trader_client import PERIOD_DURATION, ApiError
 
 
 async def history(self, contract, period_type, count):

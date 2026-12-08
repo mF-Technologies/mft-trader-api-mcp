@@ -10,13 +10,13 @@ import pytest
 from mcp.server.elicitation import AcceptedElicitation, CancelledElicitation, DeclinedElicitation
 from mcp.shared.memory import create_connected_server_and_client_session
 from mcp.types import ElicitResult
-from trader_api_examples.api import ApiError, TraderApiClient
 
 from trader_api_mcp.backend import TraderBackend, _PendingIntent
 from trader_api_mcp.config import Settings
 from trader_api_mcp.human_approval import HumanApprovalGate, TradeConsent, approval_message
 from trader_api_mcp.models import ExecutionResult, ExecutionState, Freshness, OrderIntent, Quote
 from trader_api_mcp.server import create_server
+from trader_api_mcp.trader_client import ApiError, TraderApiClient
 
 RULES = {"market": "EUR", "contractSize": 1, "minTradeLot": 1, "minLotIncrementUnit": 1}
 

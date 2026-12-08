@@ -13,6 +13,7 @@ The matrix checks the adapter's interpretation of these response shapes:
 | API contract | Covered response | Required evidence |
 | --- | --- | --- |
 | `POST /addDeal` | `200` with or without a reference, `202 HEDGE` with populated or empty `ref[]`, empty or invalid body | A matching account position and original client ID; no second write |
+| `POST /addDeal` (netting) | `200` with `netting: true` and `liquidateRef` | Preserve the liquidation receipt across restart. Return `MANUAL_REVIEW` when the request included protection. |
 | `POST /liquidate` | `200` with or without `liqRef`, `202 HEDGE` with populated or empty `ref[]`, empty body | A matching position reduction and liquidation client ID; otherwise `UNKNOWN` |
 | `POST /addOrder` | `200` or `202` with missing, delayed or foreign reference | A matching working, executed or cancelled order read-back |
 | `POST /editOrder` | `200`, `202`, foreign reference and transport `500` | All requested and preserved terms plus original order identity |

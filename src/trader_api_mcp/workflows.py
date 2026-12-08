@@ -12,10 +12,10 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.prompts.base import Message, UserMessage
 from mcp.types import EmbeddedResource, TextResourceContents
 from pydantic import AnyUrl, Field
-from trader_api_examples.api import PERIOD_DURATION
 
 from .approval import account_binding
 from .config import Settings
+from .trader_client import PERIOD_DURATION
 
 POLICY_URI = "trader://policy/execution"
 _SAFETY = (
