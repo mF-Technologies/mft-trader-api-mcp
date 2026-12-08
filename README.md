@@ -8,10 +8,8 @@ or live trades for human approval.
 
 ## Quick start
 
-1. Open the **[latest GitHub Release](https://github.com/mF-Technologies/mft-trader-api-mcp/releases/latest)**.
-   Under **Assets**, download `mft-trader-api-mcp-<version>.zip` and `SHA256SUMS.txt`.
-   [Verify the ZIP's checksum](docs/package-installation.md#installer-bundle-windows-and-linux)
-   before extracting it.
+1. Download the installer ZIP from the **[latest release](https://github.com/mF-Technologies/mft-trader-api-mcp/releases/latest)**.
+   [Verify its checksum](docs/package-installation.md#installer-bundle-windows-and-linux) before extracting it.
 2. **Run setup.** Open a terminal in the installer folder and run one command:
 
    Windows (PowerShell):
