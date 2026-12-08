@@ -13,11 +13,18 @@ apply the generated settings and launch your AI client.
 
 ## Manage the server
 
-After a machine restart, run `trader-api-mcp-http start` before launching your
-client. To check or stop the server, use `trader-api-mcp-http status` or
-`trader-api-mcp-http stop`. Keep any `--port` and `--env-file` arguments printed
-by setup. Without those arguments, the commands use `~/.mft-trader-api/.env`
-and port `8765`.
+With v0.1.0, run `trader-api-mcp-http start` after a restart, then open your
+client with the launch command from setup. Use `trader-api-mcp-http status` to
+check the server, `trader-api-mcp-health` to check the account connection, and
+`trader-api-mcp-http stop` to stop the server.
+
+In builds that include `doctor`, the read-only launch command starts or reuses
+the matching server before opening your client. Run `trader-api-mcp-http doctor`
+to check both the service and the account connection. Check
+`trader-api-mcp-http --help` to see which commands your install supports.
+
+Keep any `--port` and `--env-file` arguments printed by setup. The defaults are
+`~/.mft-trader-api/.env` and port `8765`.
 
 Setup stores the read-only token in the private account `.env` file. Clients
 using the same account file and port use that token. Keep it private and run

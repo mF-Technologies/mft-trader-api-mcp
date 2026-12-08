@@ -39,9 +39,8 @@ See the [npm installer status and Node.js prerequisites](docs/package-installati
 
 To revisit setup from a new terminal, run `trader-api-mcp-setup`. It reuses the
 account settings saved in `~/.mft-trader-api/.env`.
-After a machine restart, run `trader-api-mcp-http start` before opening your
-client. See [server controls](docs/local-http.md#manage-the-server) for account
-and port options.
+After a machine restart, follow the
+[server controls](docs/local-http.md#manage-the-server) for your installed release.
 
 Other clients need Streamable HTTP on localhost and support for the required
 request headers. See [client verification](docs/host-acceptance.md#host-status).

@@ -101,7 +101,10 @@ def select_contract(contracts: list[dict[str, Any]], requested: str | None) -> s
     return None
 
 
-async def run(env_file: Path, *, contract: str | None = None, bar_count: int = 50) -> int:
+async def run(
+    env_file: Path, *, contract: str | None = None, bar_count: int = 50,
+    account_only: bool = False,
+) -> int:
     contract = contract.strip().upper() if contract is not None else None
     if contract is not None and not re.fullmatch(r"[A-Z0-9_.-]{1,64}", contract):
         raise ConfigError("contract must be an exact API contract code (letters/digits/_.-).")
@@ -161,6 +164,8 @@ async def run(env_file: Path, *, contract: str | None = None, bar_count: int = 5
                 "get_historical_bars",
                 "get_market_status",
             }
+            if account_only:
+                required_tools = {"get_account_snapshot"}
             available = {tool.name for tool in listed.tools}
             missing = sorted(required_tools - available)
             if missing:
@@ -194,6 +199,8 @@ async def run(env_file: Path, *, contract: str | None = None, bar_count: int = 5
                         f"positions={len(account['positions'])} "
                         f"order_groups={len(account['orders'])}",
                     )
+            if account_only:
+                return int(any(status == "error" for _, status, _ in checks))
 
             contracts_payload = await check_tool("get_contract_settings", {})
             target = None

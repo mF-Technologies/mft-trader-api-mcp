@@ -66,6 +66,48 @@ def test_records_unwraps_mcp_result_payload() -> None:
     assert _records({"result": [{"time": 1}]}, "Historical bars") == [{"time": 1}]
 
 
+@pytest.mark.parametrize("authenticated", [False, True])
+async def test_account_only_health_checks_snapshot_and_sanitizes_errors(
+    monkeypatch, capsys, tmp_path, authenticated,
+) -> None:
+    calls = []
+    monkeypatch.setattr(health_check, "load_account_settings", lambda path: None)
+
+    class FakeSession:
+        async def initialize(self):
+            pass
+
+        async def list_tools(self):
+            return SimpleNamespace(tools=[SimpleNamespace(name="get_account_snapshot")])
+
+        async def call_tool(self, name, arguments):
+            calls.append(name)
+            if authenticated:
+                return SimpleNamespace(
+                    isError=False, structuredContent={"positions": [], "orders": {}},
+                )
+            return SimpleNamespace(
+                isError=True, content=[SimpleNamespace(text="HTTP 401 rejected synthetic-secret")],
+            )
+
+    @asynccontextmanager
+    async def session_factory(*streams):
+        yield FakeSession()
+
+    @asynccontextmanager
+    async def fake_stdio(parameters):
+        yield (None, None)
+
+    monkeypatch.setattr(health_check, "ClientSession", session_factory)
+    monkeypatch.setattr(health_check, "stdio_client", fake_stdio)
+    code = await health_check.run(tmp_path / ".env", account_only=True)
+    out = capsys.readouterr().out
+    assert code == int(not authenticated)
+    assert calls == ["get_account_snapshot"]
+    assert ("name=account status=ok" if authenticated else "category=authentication") in out
+    assert "synthetic-secret" not in out
+
+
 @pytest.mark.parametrize(
     ("contract_payload", "bar_payload", "expected_exit", "expected_error"),
     [

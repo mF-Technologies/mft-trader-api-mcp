@@ -5,7 +5,9 @@ import os
 import socket
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from threading import Event
 
 import httpx
 import pytest
@@ -235,6 +237,202 @@ def test_launch_passes_token_without_printing_it(account, monkeypatch, capsys):
     assert token not in capsys.readouterr().out
 
 
+def test_read_only_launch_starts_and_reuses_a_ready_service(account, monkeypatch, capsys):
+    port = free_port()
+    settings = Settings.from_env(env_file=account, read_only=True)
+    client_tokens = []
+    processes = []
+    original_popen = local_service.subprocess.Popen
+
+    def start_process(*args, **kwargs):
+        process = original_popen(*args, **kwargs)
+        processes.append(process)
+        return process
+
+    def client(command, *, env):
+        token = env[TOKEN_ENV]
+        assert local_service._request(settings, port, token, "GET", "/_mft/health") == 200
+        client_tokens.append(token)
+        return 0
+
+    monkeypatch.setattr(local_service.subprocess, "Popen", start_process)
+    monkeypatch.setattr(local_service.subprocess, "call", client)
+    args = ["launch", "--env-file", str(account), "--port", str(port), "--", "fixture-client"]
+    try:
+        for _ in range(2):
+            with pytest.raises(SystemExit) as result:
+                local_service.main(args)
+            assert result.value.code == 0
+        assert len(processes) == 1
+        assert client_tokens == [local_service.load_token(account)] * 2
+        assert client_tokens[0] not in capsys.readouterr().out
+    finally:
+        if any(process.poll() is None for process in processes):
+            local_service.stop(account, port)
+
+
+def test_concurrent_read_only_launches_share_one_cold_start(account, monkeypatch):
+    port = free_port()
+    settings = Settings.from_env(env_file=account, read_only=True)
+    args = ["launch", "--env-file", str(account), "--port", str(port), "--", "fixture-client"]
+    starting, release, second_started = Event(), Event(), Event()
+    processes = []
+    original_popen = local_service.subprocess.Popen
+    original_control = local_service._control
+
+    def start_process(*args, **kwargs):
+        # Hold the journal while the listener is still unavailable.
+        journal = ExecutionJournal(settings.journal_path)
+        journal.acquire()
+        try:
+            starting.set()
+            assert release.wait(timeout=10)
+        finally:
+            journal.release()
+        process = original_popen(*args, **kwargs)
+        processes.append(process)
+        return process
+
+    def control(*args):
+        if starting.is_set() and not release.is_set():
+            return None
+        return original_control(*args)
+
+    def client(command, *, env):
+        assert local_service._request(
+            settings, port, env[TOKEN_ENV], "GET", "/_mft/health",
+        ) == 200
+        return 0
+
+    def launch(second=False):
+        if second:
+            second_started.set()
+        with pytest.raises(SystemExit) as result:
+            local_service.main(args)
+        return result.value.code
+
+    monkeypatch.setattr(local_service.subprocess, "Popen", start_process)
+    monkeypatch.setattr(local_service.subprocess, "call", client)
+    monkeypatch.setattr(local_service, "_control", control)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(launch)
+            try:
+                assert starting.wait(timeout=10)
+                second = pool.submit(launch, True)
+                assert second_started.wait(timeout=5)
+                with pytest.raises(TimeoutError):
+                    second.result(timeout=1)
+            finally:
+                release.set()
+            assert first.result(timeout=20) == second.result(timeout=20) == 0
+            assert len(processes) == 1
+    finally:
+        if any(process.poll() is None for process in processes):
+            local_service.stop(account, port)
+
+
+@pytest.mark.parametrize("trading", [False, True])
+def test_launch_validates_request_before_starting_service(account, monkeypatch, trading):
+    args = ["launch", "--env-file", str(account), "--port", str(free_port())]
+    if trading:
+        with account.open("a", encoding="utf-8") as stream:
+            stream.write(
+                "\nTRADER_MCP_ENABLE_TRADING=true\nTRADER_MCP_CONFIRM_UNVERIFIED_ACCOUNT=true\n"
+            )
+        args.extend(["--allow-trading", "--", "fixture-client"])
+    monkeypatch.setattr(local_service, "start", lambda *args: pytest.fail("Unexpected startup"))
+    with pytest.raises(SystemExit) as result:
+        local_service.main(args)
+    assert result.value.code == 2
+
+
+def test_launch_reports_unmanaged_listener_before_opening_client(account, monkeypatch, capsys):
+    port = free_port()
+    monkeypatch.setattr(local_service, "_fetch", lambda *args: httpx.Response(404))
+    monkeypatch.setattr(local_service.subprocess, "call", lambda *args, **kwargs: (
+        pytest.fail("Unexpected client launch")
+    ))
+    with pytest.raises(SystemExit) as result:
+        local_service.main(["launch", "--env-file", str(account), "--port", str(port),
+                            "--", "fixture-client"])
+    assert result.value.code == 2
+    assert "select a free --port" in capsys.readouterr().err
+
+
+def test_read_only_launch_rejects_a_token_rotated_after_startup(account, monkeypatch, capsys):
+    port = free_port()
+    previous_token = local_service.load_token(account, create=True)
+    local_service.load_control(account, port, create=True)
+    settings = Settings.from_env(env_file=account, read_only=True)
+
+    def start(*args):
+        account.write_bytes(account.read_bytes().replace(previous_token.encode(), b"A" * 43))
+        return "started"
+
+    monkeypatch.setattr(local_service, "start", start)
+    monkeypatch.setattr(local_service, "_control", lambda *args: {
+        "account": local_binding(settings), "mode": "read-only", "build": build_identity(),
+        "client": hashlib.sha256(previous_token.encode()).hexdigest(),
+    })
+    monkeypatch.setattr(local_service.subprocess, "call", lambda *args, **kwargs: (
+        pytest.fail("Unexpected client launch")
+    ))
+    with pytest.raises(SystemExit) as result:
+        local_service.main(["launch", "--env-file", str(account), "--port", str(port),
+                            "--", "fixture-client"])
+    assert result.value.code == 2
+    assert "different client token" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("service_running", [False, True])
+@pytest.mark.parametrize("authenticated", [False, True])
+def test_doctor_reports_service_and_backend_separately(
+    account, monkeypatch, capsys, service_running, authenticated,
+):
+    port = free_port()
+    if service_running:
+        local_service.start(account, Settings.from_env(env_file=account, read_only=True), port)
+    before = account.read_bytes()
+
+    async def check(env_file, *, account_only):
+        assert env_file == account
+        assert account_only
+        if not authenticated:
+            print("CHECK name=get_account_snapshot status=error category=authentication")
+        return int(not authenticated)
+
+    monkeypatch.setattr(local_service.health_check, "run", check)
+    try:
+        with pytest.raises(SystemExit) as result:
+            local_service.main(["doctor", "--env-file", str(account), "--port", str(port)])
+        assert result.value.code == (0 if service_running and authenticated else 1)
+        out = capsys.readouterr().out
+        expected_service = "running (read-only)" if service_running else "stopped"
+        assert f"Local HTTP: {expected_service}" in out
+        assert ("Trader API: account connection passed" if authenticated
+                else "category=authentication") in out
+        assert "synthetic-secret" not in out
+        assert account.read_bytes() == before
+        assert local_service.control_path(account, port).is_file() == service_running
+    finally:
+        if service_running:
+            local_service.stop(account, port)
+
+
+def test_doctor_skips_checks_without_configuration(tmp_path, capsys, monkeypatch):
+    async def check(*args, **kwargs):
+        pytest.fail("Unexpected backend check")
+
+    monkeypatch.setattr(local_service.health_check, "run", check)
+    with pytest.raises(SystemExit) as result:
+        local_service.main(["doctor", "--env-file", str(tmp_path / "missing.env")])
+    assert result.value.code == 2
+    out = capsys.readouterr().out
+    assert "Local HTTP: skipped" in out
+    assert "Trader API: skipped" in out
+
+
 def test_concurrent_token_creation_does_not_overwrite_account(account):
     before = account.read_bytes()
     with local_service._token_creation_lock(account):
@@ -308,6 +506,24 @@ def test_start_waits_for_owned_server_to_become_ready(account, monkeypatch):
     monkeypatch.setattr(local_service.subprocess, "Popen", lambda *args, **kwargs: Process())
     monkeypatch.setattr(local_service.time, "sleep", lambda _: None)
     assert local_service.start(account, settings, free_port()) == "started"
+
+
+def test_start_times_out_without_changing_another_startup(account, monkeypatch):
+    port = free_port()
+    settings = Settings.from_env(env_file=account, read_only=True)
+    before = account.read_bytes()
+    startup_dir = local_service.control_path(account, port).parent
+    startup_dir.mkdir(parents=True)
+    monkeypatch.setattr(local_service, "_STARTUP_TIMEOUT_SECONDS", 0)
+
+    with (
+        server_lease(startup_dir / ".startup.lock"),
+        pytest.raises(ConfigError, match="startup is still in progress"),
+    ):
+        local_service.start(account, settings, port)
+
+    assert account.read_bytes() == before
+    assert not local_service.control_path(account, port).exists()
 
 
 def test_changed_account_can_stop_server_with_separate_control(account, capsys):

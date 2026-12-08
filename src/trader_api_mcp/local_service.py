@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import hashlib
 import os
 import secrets
@@ -19,6 +20,7 @@ from pathlib import Path
 import httpx
 from dotenv import dotenv_values
 
+from . import health_check
 from .account_files import create_private_account_file
 from .config import ConfigError, Settings, default_account_file
 from .execution.state import ExecutionJournal
@@ -42,6 +44,9 @@ else:
     import fcntl
 
 
+_STARTUP_TIMEOUT_SECONDS = 15
+
+
 class PortUnavailable(ConfigError):
     pass
 
@@ -51,6 +56,14 @@ class ServiceNotResponding(ConfigError):
 
 
 class JournalInUse(ConfigError):
+    pass
+
+
+class MissingControlCredential(ConfigError):
+    pass
+
+
+class ServiceStopped(ConfigError):
     pass
 
 
@@ -167,7 +180,9 @@ def load_control(env_file: Path, port: int, *, create: bool = False) -> str:
                 "A legacy management credential exists for this port. "
                 "If its server is running, stop it using the previously installed version."
             )
-        raise ConfigError("No management credential exists for this account file and port.")
+        raise MissingControlCredential(
+            "No management credential exists for this account file and port."
+        )
     return _valid_token(_private_values(path).get(CONTROL_TOKEN_ENV))
 
 
@@ -186,7 +201,7 @@ def _fetch(port: int, headers: dict[str, str], method: str, path: str) -> httpx.
                 probe.bind(("127.0.0.1", port))
             except OSError as bind_error:
                 raise PortUnavailable(
-                    "The selected port is occupied or unavailable."
+                    "The selected port is occupied or unavailable. Select a free --port."
                 ) from bind_error
         return None
     except httpx.ReadTimeout as exc:
@@ -219,7 +234,10 @@ def _control(port: int, token: str, method: str) -> dict[str, str] | None:
     if method == "POST" and response.status_code == 202:
         return {}
     if response.status_code != 200 or method != "GET":
-        raise ConfigError("The selected port belongs to another or unmanaged service.")
+        raise ConfigError(
+            "The selected port belongs to another or unmanaged service. "
+            "Check the listener or select a free --port."
+        )
     try:
         data = response.json()
     except ValueError as exc:
@@ -262,6 +280,25 @@ def stop(env_file: Path, port: int) -> None:
 
 
 def start(env_file: Path, settings: Settings, port: int) -> str:
+    directory = control_path(env_file, port).parent
+    directory.mkdir(parents=True, exist_ok=True)
+    deadline = time.monotonic() + _STARTUP_TIMEOUT_SECONDS
+    # The server holds a separate lease for its lifetime. This one covers
+    # credential creation and the period before the listener becomes ready.
+    while True:
+        try:
+            with server_lease(directory / ".startup.lock"):
+                return _start(env_file, settings, port)
+        except ServerLeaseBusy as exc:
+            if time.monotonic() >= deadline:
+                raise ConfigError(
+                    "Another local HTTP startup is still in progress. "
+                    "Check status before trying again."
+                ) from exc
+            time.sleep(0.1)
+
+
+def _start(env_file: Path, settings: Settings, port: int) -> str:
     token = load_token(env_file, create=True, trading=settings.enable_trading)
     control_token = load_control(env_file, port, create=True)
     if secrets.compare_digest(token, control_token):
@@ -297,7 +334,7 @@ def start(env_file: Path, settings: Settings, port: int) -> str:
                                stderr=subprocess.DEVNULL, env=child_env, creationflags=flags,
                                start_new_session=not windows)
     try:
-        deadline = time.monotonic() + 15
+        deadline = time.monotonic() + _STARTUP_TIMEOUT_SECONDS
         while time.monotonic() < deadline:
             try:
                 state = _control(port, control_token, "GET")
@@ -318,9 +355,67 @@ def start(env_file: Path, settings: Settings, port: int) -> str:
         raise
 
 
+def _running_token(env_file: Path, settings: Settings, port: int) -> str:
+    try:
+        control_token = load_control(env_file, port)
+    except MissingControlCredential:
+        if _fetch(port, {}, "GET", "/_mft/health") is not None:
+            raise
+        state = None
+    else:
+        state = _control(port, control_token, "GET")
+    if state is None:
+        raise ServiceStopped("No matching local HTTP server is running.")
+    token = load_token(env_file, trading=settings.enable_trading)
+    _matches(state, settings, token)
+    return token
+
+
+def doctor(env_file: Path, port: int) -> int:
+    try:
+        settings = Settings.from_env(env_file=env_file, read_only=True)
+    except (ConfigError, OSError, UnicodeError):
+        print("Local HTTP: skipped. Run setup and select a valid account file.")
+        print("Trader API: skipped. The account settings are missing or invalid.")
+        return 2
+
+    service_ready = False
+    try:
+        _running_token(env_file, settings, port)
+    except ServiceStopped:
+        print("Local HTTP: stopped. Run the launch command from setup to start it.")
+    except ConfigError as exc:
+        print(f"Local HTTP: check failed. {exc}")
+    except (OSError, UnicodeError):
+        print("Local HTTP: check failed. Check access to the local settings and port.")
+    else:
+        service_ready = True
+        print("Local HTTP: running (read-only).")
+
+    try:
+        result = asyncio.run(asyncio.wait_for(
+            health_check.run(env_file, account_only=True), timeout=120,
+        ))
+    except ConfigError:
+        print("Trader API: skipped. Review the required account fields in setup.")
+        return 2
+    except TimeoutError:
+        print("Trader API: timed out. Check your connection and try again.")
+        return 1
+    except Exception as exc:  # noqa: BLE001 - classify failures at the CLI boundary
+        _, details = health_check._failure_details(exc)
+        print(f"Trader API: check failed ({details}). Review account settings and connectivity.")
+        return 1
+    if result:
+        print("Trader API: check failed. Review the error category and your setup settings.")
+        return 1
+    print("Trader API: account connection passed.")
+    return 0 if service_ready else 1
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("start", "status", "stop", "launch"))
+    parser.add_argument("action", choices=("start", "status", "stop", "launch", "doctor"))
     parser.add_argument("--env-file", type=Path, help="Defaults to ~/.mft-trader-api/.env.")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--allow-trading", action="store_true",
@@ -330,31 +425,32 @@ def main(argv: list[str] | None = None) -> None:
         parser.error("port must be between 1 and 65535")
     if args.action != "launch" and client:
         parser.error("client commands are only supported by launch")
+    command = client[1:] if client[:1] == ["--"] else client
+    if args.action == "launch" and not command:
+        parser.error("Provide the AI client command after --.")
+    if args.action == "doctor" and args.allow_trading:
+        parser.error("doctor checks read-only access")
     try:
         env_file = (args.env_file or default_account_file()).expanduser().absolute()
         if args.action == "stop":
             stop(env_file, args.port)
             print("Local HTTP server stopped.")
             return
+        if args.action == "doctor":
+            raise SystemExit(doctor(env_file, args.port))
         settings = Settings.from_env(env_file=env_file, read_only=not args.allow_trading)
         if args.allow_trading and not settings.enable_trading:
             raise ConfigError("Trading is not enabled in the selected account settings.")
         if args.action == "start":
             print(f"Local HTTP server {start(env_file, settings, args.port)}.")
             return
-        control_token = load_control(env_file, args.port)
-        state = _control(args.port, control_token, "GET")
-        if state is None:
-            raise ConfigError("No matching local HTTP server is running.")
-        token = load_token(env_file, trading=settings.enable_trading)
-        _matches(state, settings, token)
+        if args.action == "launch" and not settings.enable_trading:
+            start(env_file, settings, args.port)
+        token = _running_token(env_file, settings, args.port)
         if args.action == "status":
             mode = "trading" if settings.enable_trading else "read-only"
             print(f"Local HTTP server is running ({mode}).")
             return
-        command = client[1:] if client[:1] == ["--"] else client
-        if not command:
-            raise ConfigError("Provide the AI client command after --.")
         child_env = os.environ.copy()
         child_env.pop(CONTROL_TOKEN_ENV, None)
         child_env.pop(CONTROL_LEASE_ENV, None)

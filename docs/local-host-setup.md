@@ -114,7 +114,8 @@ If the answer fails, use [setup troubleshooting](../SUPPORT.md#setup-troubleshoo
 
 Open a new terminal and run `trader-api-mcp-setup` to configure a client again.
 Run `trader-api-mcp-health` to check the account connection. Both commands use
-your saved local account file by default.
+your saved local account file by default. See [server controls](local-http.md#manage-the-server)
+for the Local HTTP checks supported by your installed release.
 
 <a name="install-from-a-wheel-on-windows"></a>
 
