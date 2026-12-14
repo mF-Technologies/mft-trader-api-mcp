@@ -1,5 +1,6 @@
 import tomllib
 from contextlib import asynccontextmanager
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -10,6 +11,36 @@ from trader_api_mcp.config import Settings
 from trader_api_mcp.health_check import select_contract
 from trader_api_mcp.local_http import local_binding
 from trader_api_mcp.onboarding import ACCOUNT_TEMPLATE
+
+
+@pytest.mark.parametrize("host,name", [
+    ("codex", "codex"), ("cursor", "cursor"), ("claude-code", "claude"),
+])
+def test_launch_uses_selected_client(tmp_path, monkeypatch, capsys, host, name):
+    executable = tmp_path / "User's Apps" / name
+
+    def find(command, *, path):
+        assert command == name
+        assert str(Path.cwd()) not in path.split(setup.os.pathsep)
+        return str(executable)
+
+    monkeypatch.setattr(setup, "which", find)
+    command = "trader-api-mcp-http launch --port 9876"
+    setup.print_client_launch(command, host)
+    line = capsys.readouterr().out.splitlines()[-1].strip()
+    if setup.sys.platform == "win32":
+        quoted = "'" + str(executable).replace("'", "''") + "'"
+        assert line == f"{command} -- {quoted}" + (" ." if host == "cursor" else "")
+    else:
+        assert setup.shlex.split(line) == [
+            *command.split(), "--", str(executable), *(["."] if host == "cursor" else []),
+        ]
+
+
+def test_missing_client_keeps_manual_launch(monkeypatch, capsys):
+    monkeypatch.setattr(setup, "which", lambda *a, **kw: None)
+    setup.print_client_launch("launch", "cursor")
+    assert "launch -- CLIENT" in capsys.readouterr().out
 
 
 @pytest.fixture
