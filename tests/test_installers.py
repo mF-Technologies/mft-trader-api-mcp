@@ -15,7 +15,7 @@ def candidate(tmp_path):
         version = tomllib.load(project_file)["project"]["version"]
     wheel = tmp_path / f"mft_trader_api_mcp-{version}-py3-none-any.whl"
     wheel.write_bytes(b"candidate bytes")
-    return wheel, f"https://downloads.example.invalid/v0.1.0/{wheel.name}"
+    return wheel, f"https://downloads.example.invalid/v{version}/{wheel.name}"
 
 
 def test_render_binds_both_installers_to_exact_candidate(candidate, tmp_path):

@@ -18,7 +18,7 @@ client with the launch command from setup. Use `trader-api-mcp-http status` to
 check the server, `trader-api-mcp-health` to check the account connection, and
 `trader-api-mcp-http stop` to stop the server.
 
-In builds that include `doctor`, the read-only launch command starts or reuses
+From v0.1.1, the read-only launch command starts or reuses
 the matching server before opening your client. Run `trader-api-mcp-http doctor`
 to check both the service and the account connection. Check
 `trader-api-mcp-http --help` to see which commands your install supports.

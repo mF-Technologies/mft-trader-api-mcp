@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1
+
+- Read-only launch starts or reuses the local server. Use
+  `trader-api-mcp-http doctor` to check the server and account connection.
+- The installer no longer downloads the Trader API Client Starter Kit.
+- Updated the Price Agent SDK to 0.1.11. Standard WebSocket connection
+  messages omit URL credentials and query strings at INFO level.
+
 ## 0.1.0
 
 - Local HTTP MCP server with account, quote, chart, history and market-status tools.

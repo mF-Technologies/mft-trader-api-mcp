@@ -251,7 +251,7 @@ def test_generator_preserves_virtualenv_interpreter_symlink(env_file, tmp_path, 
 @pytest.mark.parametrize("host", HOSTS)
 def test_uvx_configs_launch_outside_python_cache(host, env_file, tmp_path, monkeypatch):
     executable = tmp_path / "uv tools" / "uvx.exe"
-    wheel = tmp_path / "mft_trader_api_mcp-0.1.0-py3-none-any.whl"
+    wheel = tmp_path / f"mft_trader_api_mcp-{host_config.__version__}-py3-none-any.whl"
     wheel.write_bytes(b"synthetic wheel")
     monkeypatch.setattr(host_config.shutil, "which", lambda name: str(executable))
     generated = generate_config(host, env_file, launcher="uvx", package_source=str(wheel))
@@ -303,7 +303,7 @@ def test_native_host_shapes_and_timeout_units(env_file):
 def test_uvx_source_recovers_original_wheel_and_checks_hash(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    wheel = tmp_path / "mft_trader_api_mcp-0.1.0-py3-none-any.whl"
+    wheel = tmp_path / f"mft_trader_api_mcp-{host_config.__version__}-py3-none-any.whl"
     wheel.write_bytes(b"synthetic")
     metadata = json.dumps({"url": wheel.as_uri(), "archive_info": {}})
     monkeypatch.setattr(host_config.importlib.metadata, "distribution",
@@ -334,8 +334,9 @@ def test_installed_launcher_rejects_an_account_file_in_its_environment(
 
 
 @pytest.mark.parametrize("source", [
-    "https://user:secret@example.invalid/mft_trader_api_mcp-0.1.0-py3-none-any.whl",
-    "https://example.invalid/mft_trader_api_mcp-0.1.0-py3-none-any.whl",
+    "https://user:secret@example.invalid/"
+    f"mft_trader_api_mcp-{host_config.__version__}-py3-none-any.whl",
+    f"https://example.invalid/mft_trader_api_mcp-{host_config.__version__}-py3-none-any.whl",
     "https://example.invalid/mft_trader_api_mcp-9.0.0-py3-none-any.whl#sha256=" + "a" * 64,
 ])
 def test_uvx_rejects_unpinned_or_credential_sources(source):
@@ -382,7 +383,7 @@ def test_uvx_rejects_candidate_wheel_in_cache(tmp_path, monkeypatch):
     cache = tmp_path / "uv-cache"
     cache.mkdir()
     monkeypatch.setenv("UV_CACHE_DIR", str(cache))
-    wheel = cache / "mft_trader_api_mcp-0.1.0-py3-none-any.whl"
+    wheel = cache / f"mft_trader_api_mcp-{host_config.__version__}-py3-none-any.whl"
     wheel.write_bytes(b"synthetic wheel")
     with pytest.raises(ValueError, match="candidate wheel outside the uv cache"):
         host_config.uvx_source(str(wheel))

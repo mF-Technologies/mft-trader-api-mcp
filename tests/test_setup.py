@@ -363,7 +363,7 @@ def test_interactive_setup_recovers_rejected_key_before_updating_codex(
     monkeypatch.setattr(setup.sys.stdin, "isatty", lambda: True)
     monkeypatch.setattr(setup.sys.stdout, "isatty", lambda: True)
     monkeypatch.setattr(setup, "codex_config_path", lambda: codex)
-    wheel = tmp_path / "mft_trader_api_mcp-0.1.0-py3-none-any.whl"
+    wheel = tmp_path / f"mft_trader_api_mcp-{host_config.__version__}-py3-none-any.whl"
     wheel.write_bytes(b"synthetic wheel")
     monkeypatch.setattr(host_config.shutil, "which", lambda name: "uvx")
     answers = iter([
@@ -519,7 +519,7 @@ async def test_setup_only_offers_config_update_on_interactive_success(
 async def test_setup_prints_native_config_without_writing_host_files(
     selected, tmp_path, monkeypatch, capsys, host,
 ):
-    wheel = tmp_path / "mft_trader_api_mcp-0.1.0-py3-none-any.whl"
+    wheel = tmp_path / f"mft_trader_api_mcp-{host_config.__version__}-py3-none-any.whl"
     wheel.write_bytes(b"synthetic wheel")
     monkeypatch.setattr(host_config.shutil, "which", lambda name: "uvx.exe")
     monkeypatch.setattr(setup.health_check, "run", AsyncMock(return_value=0))
@@ -557,7 +557,7 @@ def test_health_contract_requires_an_explicit_account_code(records, requested, e
 async def test_setup_checks_account_before_user_selects_market_data(
     selected, tmp_path, monkeypatch, capsys, contract, failed_tool, expected_status,
 ):
-    wheel = tmp_path / "mft_trader_api_mcp-0.1.0-py3-none-any.whl"
+    wheel = tmp_path / f"mft_trader_api_mcp-{host_config.__version__}-py3-none-any.whl"
     wheel.write_bytes(b"synthetic wheel")
     monkeypatch.setattr(host_config.shutil, "which", lambda name: "uvx.exe")
     journal = selected.parent / "runtime/mcp-executions.json"

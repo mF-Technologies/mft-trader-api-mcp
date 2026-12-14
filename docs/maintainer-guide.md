@@ -173,9 +173,11 @@ and Realtime Chart operations follow the
 The HTTP client, position event parser, and price session were adapted from
 the Apache-2.0 [Starter Kit](https://github.com/mF-Technologies/trader-api-client-starter-kit/tree/3b4be7612f0b772c1b5f0a0b575060f46c43df15).
 
-The price session uses `fxserverclientpython==0.1.10` from the documented mFT
+The price session uses `fxserverclientpython==0.1.11` from the documented mFT
 package index. Public PyPI supplies the supporting dependencies. The clean
 installation probe checks that the MCP can start with these dependencies.
+Keep SDK debug logs and raw structured records private. They can contain a
+credential-bearing WebSocket URI even when the formatted INFO message omits it.
 
 ## Read-only preflight and smoke test
 

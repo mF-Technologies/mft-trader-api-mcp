@@ -97,7 +97,7 @@ class PriceStreamSession:
         except ImportError as error:
             raise ConfigError("The Price Agent SDK could not be imported.") from error
 
-        # SDK 0.1.10 exchanges the token synchronously inside init(). Keep its
+        # The SDK exchanges the token synchronously inside init(). Keep its
         # QuickJS setup on this loop and perform only the HTTP request asynchronously.
         base_url = self.config.web_proxy_url.rstrip("/")
         api_url = base_url if base_url.endswith("/api") else f"{base_url}/api"
