@@ -214,6 +214,21 @@ async def test_quote_uses_only_remaining_budget_after_login(tmp_path) -> None:
         await session.close()
 
 
+async def test_sdk_connection_message_omits_query_and_credentials(monkeypatch, caplog):
+    from fxserverclientpython import websocket_client
+
+    client = websocket_client.WebSocketClient(
+        "wss://sample:fixture@example.invalid/prices?token=fixture", Mock(),
+    )
+    monkeypatch.setattr(websocket_client.websockets, "connect", AsyncMock())
+    monkeypatch.setattr(client, "receive_loop", AsyncMock())
+    with caplog.at_level("INFO", logger=websocket_client.__name__):
+        await client.connect()
+        await client.receive_task
+    assert "Connected to wss://example.invalid/prices" in caplog.messages
+    assert "fixture" not in caplog.text
+
+
 async def test_slow_token_exchange_is_shared_without_blocking_quote_deadline(
     tmp_path, monkeypatch,
 ) -> None:
