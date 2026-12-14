@@ -33,7 +33,7 @@ async def build_catalog() -> dict[str, object]:
     return {
         "server": server.name,
         "version": __version__,
-        "transport": "stdio",
+        "transport": "streamable-http",
         "tools": [tool.model_dump(mode="json", exclude_none=True) for tool in tools],
         "prompts": [prompt.model_dump(mode="json", exclude_none=True) for prompt in prompts],
         "resources": [

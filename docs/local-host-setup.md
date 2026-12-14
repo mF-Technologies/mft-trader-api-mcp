@@ -48,8 +48,10 @@ Append `--host codex` (or your selector below) to skip host selection.
 
 Open the instructions for the tool you selected in setup. When editing manually,
 back up the host config and copy only the generated `mft-trader-api` entry.
-Fully quit the client, then use the launch command from setup with your client's
-executable in place of `CLIENT`. The launcher supplies the Local HTTP token.
+Fully quit the client, then run the launch command printed by setup. Check the
+executable path first. If the command contains `CLIENT`, replace it with the
+path to your client. For Codex Desktop, use the app executable instead of the
+Codex CLI path. The launcher supplies the Local HTTP token.
 
 <details>
 <summary>Codex</summary>

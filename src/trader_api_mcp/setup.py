@@ -6,12 +6,14 @@ import argparse
 import asyncio
 import json
 import math
+import os
 import re
 import shlex
 import sys
 import tomllib
 from contextlib import ExitStack
 from pathlib import Path
+from shutil import which
 from typing import Literal
 
 from dotenv import dotenv_values, set_key
@@ -123,6 +125,26 @@ def offer_codex_config_update(config: str) -> bool:
     return True
 
 
+def print_client_launch(launch: str, host: Host) -> None:
+    name = {"codex": "codex", "cursor": "cursor", "claude-code": "claude"}[host]
+    # Never suggest a launcher from the extracted installer or project directory.
+    cwd = Path.cwd().resolve()
+    paths = [p for p in os.get_exec_path() if Path(p).is_absolute() and Path(p) != cwd]
+    executable = which(name, path=os.pathsep.join(paths))
+    if (not executable or not Path(executable).is_absolute()
+            or Path(executable).resolve().parent == cwd):
+        print(f"   {launch} -- CLIENT")
+        print(f"   Replace CLIENT with the full path to your client ({name} not found on PATH).")
+        return
+    if host == "codex":
+        print("   For Codex CLI (for Desktop, use the app executable instead):")
+    if host in ("cursor", "claude-code"):
+        print("   Run from your project folder:")
+    quoted = ("'" + executable.replace("'", "''") + "'"
+              if sys.platform == "win32" else shlex.quote(executable))
+    print(f"   {launch} -- {quoted}" + (" ." if host == "cursor" else ""))
+
+
 def finish_codex_setup(config: str, *, http_launch: str | None = None) -> None:
     updated = offer_codex_config_update(config)
     print("\nNext steps")
@@ -136,8 +158,7 @@ def finish_codex_setup(config: str, *, http_launch: str | None = None) -> None:
         print(f"{step}. Restart Codex after the configuration is saved.")
     else:
         print(f"{step}. Close all Codex processes, then start Codex using this command:")
-        print(f"   {http_launch} -- CLIENT")
-        print("   Replace CLIENT with the Codex executable.")
+        print_client_launch(http_launch, "codex")
     print(f'{step + 1}. Open a new Codex chat and ask: "{_ACCOUNT_CHECK_PROMPT}"')
     if not updated:
         while True:
@@ -231,9 +252,7 @@ async def configure(
         print("Restart your AI host. Market-data warnings do not mean the quote is fresh.")
     else:
         print("Close existing client processes, then launch the client with:")
-        print(launch + " -- CLIENT")
-        print("Replace CLIENT with your AI client's executable. "
-              "See docs/local-http.md for stop/status.")
+        print_client_launch(launch, host)
     print(f'Then ask: "{_ACCOUNT_CHECK_PROMPT}"')
     return 0
 
