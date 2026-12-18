@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import hashlib
 import os
+import re
 import secrets
 import socket
 import stat
@@ -45,6 +46,8 @@ else:
 
 
 _STARTUP_TIMEOUT_SECONDS = 15
+DEFAULT_HTTP_PORT = 8765
+HTTP_PORT_ENV = "TRADER_MCP_HTTP_PORT"
 
 
 class PortUnavailable(ConfigError):
@@ -65,6 +68,82 @@ class MissingControlCredential(ConfigError):
 
 class ServiceStopped(ConfigError):
     pass
+
+
+def saved_port(env_file: Path) -> int | None:
+    value = dotenv_values(env_file, interpolate=False, encoding="utf-8-sig").get(HTTP_PORT_ENV)
+    if value is None or not str(value).strip():
+        return None
+    try:
+        port = int(str(value).strip())
+    except ValueError as error:
+        raise ConfigError(f"{HTTP_PORT_ENV} must be an integer port.") from error
+    if not 1 <= port <= 65535:
+        raise ConfigError(f"{HTTP_PORT_ENV} must be between 1 and 65535.")
+    return port
+
+
+def set_saved_port(env_file: Path, port: int) -> None:
+    if not 1 <= port <= 65535:
+        raise ConfigError("HTTP port must be between 1 and 65535.")
+    current = saved_port(env_file)
+    if current == port:
+        return
+    original = env_file.read_bytes()
+    has_bom = original.startswith(b"\xef\xbb\xbf")
+    text = original.decode("utf-8-sig")
+    newline = "\r\n" if "\r\n" in text else "\n"
+    pattern = re.compile(rf"^(\s*{re.escape(HTTP_PORT_ENV)}\s*=).*?(\r?\n)?$")
+    lines = text.splitlines(keepends=True)
+    for index, line in enumerate(lines):
+        match = pattern.match(line)
+        if match:
+            lines[index] = f"{match.group(1)}{port}{match.group(2) or ''}"
+            break
+    else:
+        if text and not text.endswith(("\n", "\r")):
+            lines.append(newline)
+        lines.append(f"{HTTP_PORT_ENV}={port}{newline}")
+    updated = "".join(lines).encode("utf-8")
+    env_file.write_bytes((b"\xef\xbb\xbf" if has_bom else b"") + updated)
+
+
+def find_free_port(preferred: int = DEFAULT_HTTP_PORT) -> int:
+    for candidate in (preferred, 0):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            if sys.platform == "win32":
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            try:
+                probe.bind(("127.0.0.1", candidate))
+            except OSError:
+                if candidate == 0:
+                    break
+                continue
+            return int(probe.getsockname()[1])
+    raise PortUnavailable("No free local HTTP port is available.")
+
+
+def resolve_port(env_file: Path, explicit: int | None = None) -> int:
+    if explicit is not None:
+        if not 1 <= explicit <= 65535:
+            raise ConfigError("HTTP port must be between 1 and 65535.")
+        return explicit
+    return saved_port(env_file) or DEFAULT_HTTP_PORT
+
+
+def select_setup_port(env_file: Path, explicit: int | None = None) -> int:
+    """Reuse an owned listener, otherwise avoid an occupied saved/default port."""
+    if explicit is not None:
+        return resolve_port(env_file, explicit)
+    preferred = saved_port(env_file) or DEFAULT_HTTP_PORT
+    if saved_port(env_file) is not None:
+        try:
+            control = load_control(env_file, preferred)
+            if _control(preferred, control, "GET") is not None:
+                return preferred
+        except (ConfigError, OSError):
+            pass
+    return find_free_port(preferred)
 
 
 @contextmanager
@@ -417,11 +496,11 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("start", "status", "stop", "launch", "doctor"))
     parser.add_argument("--env-file", type=Path, help="Defaults to ~/.mft-trader-api/.env.")
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--port", type=int)
     parser.add_argument("--allow-trading", action="store_true",
                         help="Use explicitly enabled trading settings and a separate token.")
     args, client = parser.parse_known_args(argv)
-    if not 1 <= args.port <= 65535:
+    if args.port is not None and not 1 <= args.port <= 65535:
         parser.error("port must be between 1 and 65535")
     if args.action != "launch" and client:
         parser.error("client commands are only supported by launch")
@@ -432,21 +511,22 @@ def main(argv: list[str] | None = None) -> None:
         parser.error("doctor checks read-only access")
     try:
         env_file = (args.env_file or default_account_file()).expanduser().absolute()
+        port = resolve_port(env_file, args.port)
         if args.action == "stop":
-            stop(env_file, args.port)
+            stop(env_file, port)
             print("Local HTTP server stopped.")
             return
         if args.action == "doctor":
-            raise SystemExit(doctor(env_file, args.port))
+            raise SystemExit(doctor(env_file, port))
         settings = Settings.from_env(env_file=env_file, read_only=not args.allow_trading)
         if args.allow_trading and not settings.enable_trading:
             raise ConfigError("Trading is not enabled in the selected account settings.")
         if args.action == "start":
-            print(f"Local HTTP server {start(env_file, settings, args.port)}.")
+            print(f"Local HTTP server {start(env_file, settings, port)} on port {port}.")
             return
         if args.action == "launch" and not settings.enable_trading:
-            start(env_file, settings, args.port)
-        token = _running_token(env_file, settings, args.port)
+            start(env_file, settings, port)
+        token = _running_token(env_file, settings, port)
         if args.action == "status":
             mode = "trading" if settings.enable_trading else "read-only"
             print(f"Local HTTP server is running ({mode}).")

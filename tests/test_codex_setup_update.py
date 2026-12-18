@@ -112,14 +112,14 @@ def test_invalid_config_is_preserved(tmp_path, original):
     assert list(tmp_path.iterdir()) == [path]
 
 
-@pytest.mark.parametrize(("answer", "writes"), [("", False), ("2", False), ("1", True)])
+@pytest.mark.parametrize(("answer", "writes"), [("", True), ("2", False), ("1", True)])
 def test_codex_prompt_requires_update_choice(tmp_path, monkeypatch, capsys, answer, writes):
     path = tmp_path / "config.toml"
     path.write_bytes(EXISTING.encode())
     monkeypatch.setattr(setup, "codex_config_path", lambda: path)
 
     def respond(prompt):
-        assert "[2]" in prompt
+        assert "[1]" in prompt
         assert path.read_bytes() == EXISTING.encode()
         return answer
 

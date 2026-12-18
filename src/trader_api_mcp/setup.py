@@ -22,6 +22,7 @@ from . import health_check, local_service
 from .codex_config import codex_config_path, merge_codex_config
 from .config import ConfigError, Settings, default_account_file
 from .host_config import HTTP_HOSTS, Host, generate_config, validate_http_host
+from .local_http import TOKEN_ENV, TRADE_TOKEN_ENV
 from .onboarding import (
     AccountDraft,
     create_account_file,
@@ -108,8 +109,8 @@ def offer_codex_config_update(config: str) -> bool:
     print("1. Update config.toml and back up the existing file")
     print("2. Add settings manually")
     while True:
-        answer = input("Choose 1 or 2 [2]: ").strip()
-        if answer in {"", "2"}:
+        answer = input("Choose 1 or 2 [1]: ").strip() or "1"
+        if answer == "2":
             return False
         if answer == "1":
             break
@@ -143,6 +144,22 @@ def print_client_launch(launch: str, host: Host) -> None:
     quoted = ("'" + executable.replace("'", "''") + "'"
               if sys.platform == "win32" else shlex.quote(executable))
     print(f"   {launch} -- {quoted}" + (" ." if host == "cursor" else ""))
+
+
+def persist_host_token(token_name: str, token: str) -> bool:
+    """Make the local token visible to newly started Windows desktop clients."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import winreg
+
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_SET_VALUE,
+        ) as key:
+            winreg.SetValueEx(key, token_name, 0, winreg.REG_SZ, token)
+    except (ImportError, OSError):
+        return False
+    return True
 
 
 def finish_codex_setup(config: str, *, http_launch: str | None = None) -> None:
@@ -185,6 +202,8 @@ async def configure(
     check_file = draft.path if draft is not None else env_file
     if draft is not None and check_file.is_symlink():
         raise ConfigError("The draft must be a regular account file.")
+    if draft is not None and transport == "http":
+        local_service.set_saved_port(draft.path, http_port)
     verified = check_file.read_bytes() if draft is not None else b""
     load_account_settings(check_file)
     if allow_trading:
@@ -210,6 +229,8 @@ async def configure(
     if draft is not None:
         draft.save(verified)
         print(f"Verified account settings saved in {env_file}")
+    if transport == "http" and draft is None:
+        local_service.set_saved_port(env_file, http_port)
     launch = None
     if transport == "http":
         launch = http_service_command(env_file, host, package_source=package_source,
@@ -239,6 +260,10 @@ async def configure(
                     ) from None
         mode = "trading" if allow_trading else "read-only"
         print(f"\nShared {mode} HTTP server {service_state}.")
+        token_name = TRADE_TOKEN_ENV if allow_trading else TOKEN_ENV
+        token = dotenv_values(env_file, interpolate=False, encoding="utf-8-sig").get(token_name)
+        if isinstance(token, str) and token and persist_host_token(token_name, token):
+            print(f"AI client: saved {token_name} for newly started desktop clients.")
     interactive_codex = host == "codex" and sys.stdin.isatty() and sys.stdout.isatty()
     if interactive_codex:
         finish_codex_setup(config, http_launch=launch)
@@ -249,9 +274,11 @@ async def configure(
         print("Market data was not checked. Choose an exact account contract code, "
               "then rerun setup with --contract to check quotes and M1 bars.")
     if launch is None:
+        print("MCP server: configuration is ready; restart the AI client after saving it.")
         print("Restart your AI host. Market-data warnings do not mean the quote is fresh.")
     else:
-        print("Close existing client processes, then launch the client with:")
+        print("Terminal: the local MCP server is running in the background.")
+        print("AI client: close existing client processes, then launch the client with:")
         print_client_launch(launch, host)
     print(f'Then ask: "{_ACCOUNT_CHECK_PROMPT}"')
     return 0
@@ -275,7 +302,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--contract", help="Optional exact API contract code for market checks.")
     # Accept explicit HTTP from earlier candidate installers.
     parser.add_argument("--transport", choices=("http",), help=argparse.SUPPRESS)
-    parser.add_argument("--http-port", type=int, default=8765)
+    parser.add_argument("--http-port", type=int)
     parser.add_argument("--allow-trading", action="store_true",
                         help="Use explicitly enabled trading settings for local HTTP.")
     parser.add_argument("--package-source", help="Retained wheel path or hashed HTTPS wheel URL.")
@@ -325,6 +352,9 @@ def main(argv: list[str] | None = None) -> None:
             if needs_edit:
                 draft = drafts.enter_context(stage_account_settings(selected))
                 guide_account_settings(draft.path)
+            http_port = local_service.select_setup_port(selected, args.http_port)
+            if args.http_port is None and local_service.saved_port(selected) != http_port:
+                print(f"MCP server: selected free local HTTP port {http_port}.")
             allow_trading = args.allow_trading
             if allow_trading:
                 values = dotenv_values(draft.path if draft else selected,
@@ -340,7 +370,7 @@ def main(argv: list[str] | None = None) -> None:
                 code = asyncio.run(configure(
                     selected, host, contract=args.contract, package_source=args.package_source,
                     timeout_seconds=args.timeout_seconds, draft=draft,
-                    transport="http", http_port=args.http_port,
+                    transport="http", http_port=http_port,
                     allow_trading=allow_trading, launcher=launcher,
                 ))
                 if not code:
