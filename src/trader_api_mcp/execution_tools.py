@@ -88,7 +88,9 @@ def register_execution_tools(
         Good-till codes are 0=Friday, 1=Cancel and 2=Day End. Use action=submit
         with the returned client_order_id to open the human approval form for
         those saved terms. EXECUTED confirms submission of the pending order.
-        Check get_order_detail for fills. For UNKNOWN, use get_execution_status
+        Check get_order_detail for fills after the pending order is created. For
+        a market execution created by addDeal, use get_open_positions or
+        get_position_detail instead. For UNKNOWN, use get_execution_status
         with the original client_order_id. Use edit_pending_order to change a
         working order and the cancellation workflow to cancel it.
         """

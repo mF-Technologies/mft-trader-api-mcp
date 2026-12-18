@@ -125,9 +125,11 @@ while the original result is unresolved.
 `EXECUTED` means the submission operation was confirmed, not that a position is
 open. A reconciled result's `details.order_status` records the observed bucket
 (`WORKING`, `EXECUTED`, or `CANCELLED`). This is one observation, not a live
-lifecycle subscription. Use `get_working_orders` and `get_order_detail` for the
-current order state, and position tools for any fill. Completed execution
-results remain cached. Edit/cancel require their own preparation and approval.
+lifecycle subscription. For `addOrder` references, use `get_working_orders` and
+`get_order_detail` for the current order state. A market execution created by
+`addDeal` is represented by a position, so use position tools for its current
+state. Completed execution results remain cached. Edit/cancel require their own
+preparation and approval.
 
 ## Setting or changing an existing position's SL/TP
 

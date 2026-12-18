@@ -138,8 +138,9 @@ def register_account_tools(
 
         Do not use it for current working orders or current positions; use
         get_working_orders or get_open_positions for those. This is read-only
-        and does not change the account. Use the returned order references with
-        get_order_detail or get_position_detail when more detail is needed.
+        and does not change the account. Use order references from addOrder with
+        get_order_detail, and market references from addDeal with
+        get_position_detail when more detail is needed.
         An unavailable or malformed history response is an error, not an empty
         trading history. This raw compatibility read has no coverage metadata;
         prefer review_activity for bounded summaries and source limitations.
@@ -170,6 +171,8 @@ def register_account_tools(
         Do not use it as a general position list or as execution confirmation
         after a timeout without checking the account state again. This is
         read-only; normally use get_open_positions first to obtain a reference.
+        Market executions created by addDeal are positions, so use this tool
+        for their reference instead of get_order_detail.
         A null result means the reference was not found at that read time.
         """
         await ensure_started()
@@ -183,6 +186,8 @@ def register_account_tools(
         Do not use it to edit or cancel an order. This is read-only; use the
         matching preparation tool for a mutation. A null result is only a
         point-in-time lookup result and must not prove a previous mutation failed.
+        Use this tool for order references created by addOrder. For a market
+        execution created by addDeal, use get_open_positions or get_position_detail.
         """
         await ensure_started()
         return await backend.order_detail(order_ref, order_type)

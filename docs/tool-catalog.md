@@ -24,8 +24,8 @@ schemas through `tools/list`.
 | `get_working_orders` | The user asks about orders or an ambiguous execution | Read-only | Order reference in the Developer Platform |
 | `get_order_history` | The user asks for executed orders over a date range | Read-only | WebProxy executed-order history |
 | `get_deal_history` | The user asks for completed liquidation/deal history over a date range | Read-only | WebProxy liquidation history |
-| `get_position_detail` | A known position reference needs detailed state | Read-only | FxServer position detail |
-| `get_order_detail` | A known order reference needs working, executed, or cancelled detail | Read-only | WebProxy order detail |
+| `get_position_detail` | A known position reference needs detailed state | Read-only | FxServer position detail; use for market executions created by `addDeal` |
+| `get_order_detail` | A known `addOrder` reference needs working, executed, or cancelled detail | Read-only | WebProxy order detail |
 | `get_contract_settings` | Before trading, to validate availability and amount rules | Read-only | Contract settings reference in the Developer Platform |
 | `get_trading_hours` | The user asks for a contract's weekly trading schedule | Read-only | WebProxy contract trading-hour reference in the Developer Platform |
 | `get_market_status` | The user asks whether the market is open or quote/candle data is fresh | Read-only | Combines weekly hours, per-contract Price Agent timing, and completed Chart Server bars |
@@ -182,7 +182,9 @@ for protection, read-back and account binding.
 ## Normalized execution states
 
 - `EXECUTED` confirms the operation. For pending orders, it confirms submission.
-  Use `get_order_detail` to check fills.
+  Use `get_order_detail` to check fills for `addOrder` references. Market
+  executions created by `addDeal` are positions; use `get_open_positions` or
+  `get_position_detail` for their current state.
 - `REJECTED` means the API rejected the request or a local check blocked submission.
 - `UNKNOWN` means the result is unresolved. Check the original request with
   `get_execution_status` and keep the account configuration and journal.
