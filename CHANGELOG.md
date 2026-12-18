@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- Normalize unset pending-order protection sentinels so orders without
+  take-profit or stop-loss protection can be edited or cancelled.
+
 ## 0.1.1
 
 - Read-only launch starts or reuses the local server. Use

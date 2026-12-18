@@ -30,7 +30,7 @@ Maintainers can use this procedure to verify a standalone wheel.
    a new terminal and run `uvx --version`.
 2. Check the wheel's SHA-256 and source revision against the build record.
    Keep the wheel in a permanent folder outside uv's cache and run
-   `Get-FileHash .\mft_trader_api_mcp-0.1.1-py3-none-any.whl -Algorithm SHA256`
+   `Get-FileHash .\mft_trader_api_mcp-0.1.2-py3-none-any.whl -Algorithm SHA256`
    from that folder. Continue only if the hash matches.
 3. Run setup from the same folder.
 
@@ -38,7 +38,7 @@ Maintainers can use this procedure to verify a standalone wheel.
    uvx --no-config --no-env-file --managed-python --python 3.12 `
      --index https://mf-technologies.github.io/Python-package-repositories/simple/ `
      --default-index https://pypi.org/simple `
-     --from .\mft_trader_api_mcp-0.1.1-py3-none-any.whl trader-api-mcp-setup --launcher uvx
+     --from .\mft_trader_api_mcp-0.1.2-py3-none-any.whl trader-api-mcp-setup --launcher uvx
    ```
 
 Follow the [client configuration guide](local-host-setup.md#fill-account-settings)
