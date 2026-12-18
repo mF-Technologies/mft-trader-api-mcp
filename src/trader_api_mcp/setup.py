@@ -176,6 +176,7 @@ def finish_codex_setup(config: str, *, http_launch: str | None = None) -> None:
     else:
         print(f"{step}. Close all Codex processes, then start Codex using this command:")
         print_client_launch(http_launch, "codex")
+        print("   Terminal: after Codex starts, you can close this setup terminal.")
     print(f'{step + 1}. Open a new Codex chat and ask: "{_ACCOUNT_CHECK_PROMPT}"')
     if not updated:
         while True:
@@ -278,6 +279,7 @@ async def configure(
         print("Restart your AI host. Market-data warnings do not mean the quote is fresh.")
     else:
         print("Terminal: the local MCP server is running in the background.")
+        print("Terminal: setup is complete; you can close this terminal.")
         print("AI client: close existing client processes, then launch the client with:")
         print_client_launch(launch, host)
     print(f'Then ask: "{_ACCOUNT_CHECK_PROMPT}"')

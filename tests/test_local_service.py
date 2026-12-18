@@ -3,6 +3,7 @@
 import hashlib
 import os
 import socket
+import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -245,6 +246,8 @@ def test_read_only_launch_starts_and_reuses_a_ready_service(account, monkeypatch
     original_popen = local_service.subprocess.Popen
 
     def start_process(*args, **kwargs):
+        if sys.platform == "win32":
+            assert kwargs["creationflags"] == getattr(subprocess, "CREATE_NO_WINDOW", 0)
         process = original_popen(*args, **kwargs)
         processes.append(process)
         return process

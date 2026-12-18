@@ -433,7 +433,9 @@ def test_interactive_setup_recovers_rejected_key_before_updating_codex(
     assert error.value.code == 0
     assert tested_keys == ["rejected-key-canary", "corrected-key-canary"]
     config = tomllib.loads(codex.read_text(encoding="utf-8"))["mcp_servers"]["mft-trader-api"]
-    assert config["url"] == "http://127.0.0.1:8765/mcp"
+    assert config["url"] == (
+        f"http://127.0.0.1:{setup.local_service.saved_port(account)}/mcp"
+    )
     assert "command" not in config and "args" not in config
     assert onboarding.load_account_settings(account).api_key == "corrected-key-canary"
     assert not list(tmp_path.glob(".env.account-*"))

@@ -38,10 +38,10 @@ Enter credentials in the wizard or the local account file.
 See the [npm installer status and Node.js prerequisites](docs/package-installation.md#npm-installer).
 
 To revisit setup from a new terminal, run `trader-api-mcp-setup`. It reuses the
-account settings saved in `~/.mft-trader-api/.env`.
-With v0.1.1, the read-only launch command from setup also starts the server
-after a restart. Run `trader-api-mcp-http doctor` to check the connection.
-See [server controls](docs/local-http.md#manage-the-server) for custom ports and v0.1.0.
+account settings saved in `~/.mft-trader-api/.env`. The read-only launch command
+from setup starts or reuses the local server after a restart. Run
+`trader-api-mcp-http doctor` to check the connection. See
+[server controls](docs/local-http.md#manage-the-server) for custom ports.
 
 Other clients need Streamable HTTP on localhost and support for the required
 request headers. See [client verification](docs/host-acceptance.md#host-status).

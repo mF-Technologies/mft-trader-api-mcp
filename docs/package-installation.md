@@ -2,8 +2,7 @@
 
 ## npm installer
 
-The npm installer is pending publication. If you already have an installer ZIP,
-follow the steps below.
+The npm installer is not available yet. Use the installer ZIP instead.
 
 The npm installer requires [Node.js LTS](https://nodejs.org/en/download) on
 Windows or Linux. After installing Node.js, open a new terminal and run

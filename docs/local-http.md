@@ -11,16 +11,22 @@ For first-time setup, start with the [Quick Start](../README.md#quick-start).
 Use the [client configuration guide](local-host-setup.md#connect-your-host) to
 apply the generated settings and launch your AI client.
 
+The setup terminal is only used for first-time configuration and later server
+management. Once setup reports that the Local HTTP server is running in the
+background, you can close the terminal; the server does not depend on that
+window remaining open. Use `status` or `doctor` when you need to check it.
+
 ## Manage the server
 
-With v0.1.0, run `trader-api-mcp-http start` after a restart, then open your
-client with the launch command from setup. Use `trader-api-mcp-http status` to
-check the server, `trader-api-mcp-health` to check the account connection, and
+If the server is not already running after a restart, run
+`trader-api-mcp-http start`, then open your client with the launch command from
+setup. Use `trader-api-mcp-http status` to check the server,
+`trader-api-mcp-health` to check the account connection, and
 `trader-api-mcp-http stop` to stop the server.
 
-From v0.1.1, the read-only launch command starts or reuses
-the matching server before opening your client. Run `trader-api-mcp-http doctor`
-to check both the service and the account connection. Check
+The read-only launch command starts or reuses the matching server before
+opening your client. Run `trader-api-mcp-http doctor` to check both the service
+and the account connection. Check
 `trader-api-mcp-http --help` to see which commands your install supports.
 
 Keep any `--port` and `--env-file` arguments printed by setup. The defaults are

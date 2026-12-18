@@ -10,6 +10,9 @@ Check the release notes for the verified client builds, operating systems and
 workflows for that version. Use the [checklist below](#read-only-application-checklist)
 to test another client. Record Codex CLI and Desktop separately.
 
+After setup, restart Codex Desktop and open a new chat. The read-only Local HTTP
+workflow is supported; trading and approval forms require separate acceptance.
+
 ## Read-only application checklist
 
 Use the [Quick Start](../README.md#quick-start) with the supplied installer ZIP.

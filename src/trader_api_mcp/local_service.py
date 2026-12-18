@@ -407,8 +407,10 @@ def _start(env_file: Path, settings: Settings, port: int) -> str:
     if not settings.enable_trading:
         command.append("--read-only")
     windows = sys.platform == "win32"
-    flags = (getattr(subprocess, "CREATE_NO_WINDOW", 0)
-             | getattr(subprocess, "DETACHED_PROCESS", 0)) if windows else 0
+    # Keep the managed server out of a visible console window on Windows.
+    # CREATE_NO_WINDOW is intentionally used without DETACHED_PROCESS; the
+    # latter can create a separate black console for Python child processes.
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if windows else 0
     process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                stderr=subprocess.DEVNULL, env=child_env, creationflags=flags,
                                start_new_session=not windows)

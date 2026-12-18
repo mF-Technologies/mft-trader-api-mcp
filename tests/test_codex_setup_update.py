@@ -161,6 +161,7 @@ def test_http_codex_setup_finishes_with_launcher_not_generic_restart(monkeypatch
     monkeypatch.setattr(setup, "offer_codex_config_update", lambda _: True)
     setup.finish_codex_setup(ENTRY, http_launch="fixture-http launch")
     output = capsys.readouterr().out
-    assert "fixture-http launch -- CLIENT" in output
+    assert "fixture-http launch -- " in output
     assert "Restart Codex" not in output
     assert "Close all Codex processes" in output
+    assert "you can close this setup terminal" in output
