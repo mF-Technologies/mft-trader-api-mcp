@@ -103,9 +103,10 @@ def test_repeat_setup_preserves_account_and_unresolved_journal(
         assert error.value.code == health_status
     expected_account = before[0]
     if health_status == 0:
+        newline = b"\r\n" if b"\r\n" in before[0] else b"\n"
         expected_account = expected_account + (
-            f"TRADER_MCP_HTTP_PORT={setup.local_service.saved_port(selected)}\r\n"
-        ).encode()
+            f"TRADER_MCP_HTTP_PORT={setup.local_service.saved_port(selected)}"
+        ).encode() + newline
     assert (selected.read_bytes(), journal.read_bytes()) == (expected_account, before[1])
     assert check.call_count == 2
     assert check.call_args.kwargs["contract"] is None
@@ -522,9 +523,10 @@ def test_interactive_timeout_can_retry_same_settings_without_edit(
 
     assert error.value.code == 0
     assert [call.args for call in check.await_args_list] == [(selected,), (selected,)]
+    newline = b"\r\n" if b"\r\n" in original else b"\n"
     assert selected.read_bytes() == original + (
-        f"TRADER_MCP_HTTP_PORT={setup.local_service.saved_port(selected)}\r\n"
-    ).encode()
+        f"TRADER_MCP_HTTP_PORT={setup.local_service.saved_port(selected)}"
+    ).encode() + newline
     output = capsys.readouterr()
     assert "Retry the read-only connection check" in output.out
     assert "Cannot access setup files" not in output.err
