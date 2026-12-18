@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3
+
+- Persist the Local HTTP port and reuse it across server management commands.
+- Improve setup labels, Codex Desktop configuration and Windows background startup.
+- Clarify the public Local HTTP setup and server-management guides.
+
 ## 0.1.2
 
 - Normalize unset pending-order protection sentinels so orders without
