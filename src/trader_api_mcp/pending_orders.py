@@ -89,7 +89,8 @@ def read_order_state(record: dict[str, Any]) -> PendingOrderState:
     }
     for prefix in ("takeProfit", "stopLoss"):
         terms[prefix + "Price"] = record.get(prefix + "Price")
-        terms[prefix + "GoodTill"] = record.get(prefix + "Good")
+        reported_good = record.get(prefix + "Good")
+        terms[prefix + "GoodTill"] = None if reported_good == -1 else reported_good
     for key, value in terms.items():
         if key == "limitOrStop":
             if type(value) is not bool:

@@ -273,6 +273,30 @@ def test_order_type_must_be_a_reported_boolean(reported_type):
         read_order_state(working(limitOrStop=reported_type))
 
 
+def test_unset_protection_sentinels_are_normalized():
+    state = read_order_state(working(
+        takeProfitPrice=0, takeProfitGood=-1,
+        stopLossPrice=0, stopLossGood=-1,
+    ))
+    assert state.terms["takeProfitPrice"] == 0
+    assert state.terms["takeProfitGoodTill"] is None
+    assert state.terms["stopLossPrice"] == 0
+    assert state.terms["stopLossGoodTill"] is None
+
+
+@pytest.mark.parametrize("prepare", [edit, cancel])
+async def test_orders_without_protection_can_be_prepared_for_edit_or_cancel(sandbox, prepare):
+    backend, _, state = sandbox
+    state.working["42"].update(
+        takeProfitPrice=0, takeProfitGood=-1,
+        stopLossPrice=0, stopLossGood=-1,
+    )
+    intent = await prepare(backend)
+    assert intent.prior_order.terms["takeProfitGoodTill"] is None
+    assert intent.prior_order.terms["stopLossGoodTill"] is None
+    assert not state.writes
+
+
 @pytest.mark.parametrize(("side", "kind", "price"), [
     ("BUY", "LIMIT", 149), ("BUY", "STOP", 151),
     ("SELL", "LIMIT", 151), ("SELL", "STOP", 149),
