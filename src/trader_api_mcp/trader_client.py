@@ -25,11 +25,25 @@ class ApiError(RuntimeError):
         error_code: str | None = None,
         *,
         transport_failure: bool = False,
+        category: str = "unknown",
+        next_action: str | None = None,
+        suggested_tools: tuple[str, ...] = (),
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.error_code = error_code
         self.transport_failure = transport_failure
+        self.category = category
+        self.next_action = next_action
+        self.suggested_tools = suggested_tools
+
+    def __str__(self) -> str:
+        details = [f"category={self.category}"]
+        if self.next_action:
+            details.append(f"next={self.next_action}")
+        if self.suggested_tools:
+            details.append(f"try={', '.join(self.suggested_tools)}")
+        return f"{super().__str__()} [{'; '.join(details)}]"
 
     @property
     def is_definitive_rejection(self) -> bool:
@@ -169,7 +183,10 @@ class TraderApiClient:
             payload = self._object(response, "token exchange")
             token = payload.get("access_token")
             if not isinstance(token, str) or not token:
-                raise ApiError("Token exchange response did not contain access_token.")
+                raise ApiError(
+                    "Token exchange response did not contain access_token.",
+                    category="response",
+                )
             self._access_token = token
             self._access_token_expires_at = self._token_expiry(payload)
             return token
@@ -195,7 +212,7 @@ class TraderApiClient:
                 items = payload.get(key)
                 if isinstance(items, list):
                     return [dict(item) for item in items if isinstance(item, dict)]
-        raise ApiError("Contract settings response had an unexpected shape.")
+        raise ApiError("Contract settings response had an unexpected shape.", category="response")
 
     async def get_positions(self) -> list[dict[str, Any]]:
         response = await self._request(
@@ -212,7 +229,7 @@ class TraderApiClient:
         for key in ("workingOrders", "executedOrders", "cancelledOrders"):
             items = payload.get(key, [])
             if not isinstance(items, list):
-                raise ApiError("Order state response had an unexpected shape.")
+                raise ApiError("Order state response had an unexpected shape.", category="response")
             result[key] = [dict(item) for item in items if isinstance(item, dict)]
         return result
 
@@ -240,7 +257,7 @@ class TraderApiClient:
         now: datetime | None = None,
     ) -> list[Bar]:
         if period_type not in PERIOD_DURATION:
-            raise ApiError(f"Unsupported period type: {period_type}")
+            raise ApiError(f"Unsupported period type: {period_type}", category="validation")
         if self._chart_codes is None:
             mapping_response = await self._request("GET", f"{self.fxserver_url}/chartCode")
             mapping = self._object(mapping_response, "chart-code mapping")
@@ -251,7 +268,10 @@ class TraderApiClient:
             }
         instrument = self._chart_codes.get(contract)
         if not isinstance(instrument, str) or not instrument:
-            raise ApiError(f"No chart-code mapping exists for contract {contract}.")
+            raise ApiError(
+                f"No chart-code mapping exists for contract {contract}.",
+                category="market_data",
+            )
         response = await self._request(
             "GET",
             f"{self.chart_server_url}/api/instrument/{instrument}"
@@ -259,7 +279,7 @@ class TraderApiClient:
         )
         payload = response.json()
         if not isinstance(payload, list):
-            raise ApiError("Historical bars response had an unexpected shape.")
+            raise ApiError("Historical bars response had an unexpected shape.", category="response")
         current_time = now or datetime.now(UTC)
         duration = PERIOD_DURATION[period_type]
         bars: list[Bar] = []
@@ -275,7 +295,9 @@ class TraderApiClient:
                     close=float(item["close"]),
                 )
             except (KeyError, TypeError, ValueError) as error:
-                raise ApiError("Historical bars contained a malformed bar.") from error
+                raise ApiError(
+                    "Historical bars contained a malformed bar.", category="response",
+                ) from error
             started = datetime.fromtimestamp(bar.time_ms / 1000, tz=UTC)
             if started + duration <= current_time:
                 bars.append(bar)
@@ -340,9 +362,15 @@ class TraderApiClient:
             raise ApiError(
                 f"Trader API request failed: {method} {httpx.URL(url).path}",
                 transport_failure=True,
+                category="transport",
+                next_action="Run the local MCP doctor check and confirm the backend is reachable.",
             ) from error
         except httpx.HTTPError as error:
-            raise ApiError(f"Trader API request failed: {method} {httpx.URL(url).path}") from error
+            raise ApiError(
+                f"Trader API request failed: {method} {httpx.URL(url).path}",
+                category="transport",
+                next_action="Run the local MCP doctor check before retrying.",
+            ) from error
 
     @staticmethod
     def _authorization_token(headers: Any) -> str | None:
@@ -377,18 +405,15 @@ class TraderApiClient:
     @staticmethod
     def _raise_for_status(response: httpx.Response, context: str) -> None:
         if response.is_error:
-            message = ""
-            try:
-                payload = response.json()
-                if isinstance(payload, dict):
-                    message = str(payload.get("msg") or payload.get("message") or "")
-            except ValueError:
-                pass
-            suffix = f" ({message})" if message else ""
+            category, next_action, suggested_tools = _http_error_guidance(
+                context, response.status_code,
+            )
             raise ApiError(
-                f"{context} returned HTTP {response.status_code}{suffix}.",
+                f"{context} returned HTTP {response.status_code}.",
                 response.status_code,
-                message or None,
+                category=category,
+                next_action=next_action,
+                suggested_tools=suggested_tools,
             )
 
     @staticmethod
@@ -396,9 +421,9 @@ class TraderApiClient:
         try:
             payload = response.json()
         except ValueError as error:
-            raise ApiError(f"{context} response was not JSON.") from error
+            raise ApiError(f"{context} response was not JSON.", category="response") from error
         if not isinstance(payload, dict):
-            raise ApiError(f"{context} response had an unexpected shape.")
+            raise ApiError(f"{context} response had an unexpected shape.", category="response")
         return dict(payload)
 
     @classmethod
@@ -408,8 +433,49 @@ class TraderApiClient:
         payload = cls._object(response, context)
         items = payload.get(key)
         if not isinstance(items, list):
-            raise ApiError(f"{context} response had an unexpected shape.")
+            raise ApiError(f"{context} response had an unexpected shape.", category="response")
         return [dict(item) for item in items if isinstance(item, dict)]
+
+
+def _http_error_guidance(
+    context: str, status_code: int,
+) -> tuple[str, str | None, tuple[str, ...]]:
+    """Map safe HTTP failures to the next useful MCP action."""
+    normalized = context.lower()
+    if status_code in {401, 403}:
+        return (
+            "authentication" if status_code == 401 else "authorization",
+            "Check the saved API key and account permissions, then run the MCP doctor check.",
+            (),
+        )
+    if status_code == 404 and "getorderdetail" in normalized:
+        return (
+            "not_found",
+            "Confirm the reference came from addOrder; for an addDeal market "
+            "execution, read the position instead.",
+            ("get_position_detail", "get_open_positions"),
+        )
+    if status_code == 404 and "open-price" in normalized:
+        return (
+            "market_data",
+            "The chart open price is unavailable for this instrument or session; "
+            "use a recent chart bar or quote when appropriate.",
+            ("get_latest_chart_bar", "get_latest_quote"),
+        )
+    if status_code == 404:
+        return (
+            "not_found",
+            "Check the identifier and use the tool that owns that resource; do not "
+            "retry with a different identifier blindly.",
+            (),
+        )
+    if status_code in {408, 425, 429} or status_code >= 500:
+        return (
+            "upstream",
+            "Retry only after checking the current account or service status.",
+            (),
+        )
+    return ("unknown", None, ())
 
 
 def _record_ref(record: dict[str, Any]) -> str | None:

@@ -188,6 +188,8 @@ def register_account_tools(
         point-in-time lookup result and must not prove a previous mutation failed.
         Use this tool for order references created by addOrder. For a market
         execution created by addDeal, use get_open_positions or get_position_detail.
+        If the API returns 404, do not retry blindly: verify the reference source
+        and use the position tools for addDeal executions.
         """
         await ensure_started()
         return await backend.order_detail(order_ref, order_type)

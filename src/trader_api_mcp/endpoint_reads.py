@@ -47,7 +47,10 @@ class EndpointReads:
         code = _market_contract(contract)
         codes = await self.chart_codes()
         if code not in codes:
-            raise ApiError("No chart instrument mapping exists for this contract.")
+            raise ApiError(
+                "No chart instrument mapping exists for this contract.",
+                category="market_data",
+            )
         instrument = quote(codes[code], safe="")
         payload = await self.public(
             self.backend.settings.chart_server_url, f"api/instrument/{instrument}/{operation}",
@@ -96,13 +99,13 @@ class EndpointReads:
 
 def _object(payload: Any, operation: str) -> dict[str, object]:
     if not isinstance(payload, dict):
-        raise ApiError(f"{operation} response had an unexpected shape.")
+        raise ApiError(f"{operation} response had an unexpected shape.", category="response")
     return payload
 
 
 def _records(payload: Any, operation: str) -> list[dict[str, object]]:
     if not isinstance(payload, list) or not all(isinstance(row, dict) for row in payload):
-        raise ApiError(f"{operation} response had an unexpected shape.")
+        raise ApiError(f"{operation} response had an unexpected shape.", category="response")
     return payload
 
 
@@ -111,7 +114,7 @@ def _mapping(payload: Any, operation: str) -> dict[str, str]:
         isinstance(key, str) and isinstance(value, str) and value.strip()
         for key, value in payload.items()
     ):
-        raise ApiError(f"{operation} response had an unexpected shape.")
+        raise ApiError(f"{operation} response had an unexpected shape.", category="response")
     return payload
 
 
@@ -231,7 +234,12 @@ def register_endpoint_reads(
 
     @server.tool(annotations=read_only, structured_output=True)
     async def get_chart_open_price(contract: str) -> dict[str, object]:
-        """Get the Chart Server's reported open price. Use get_latest_quote for bid/ask."""
+        """Get the Chart Server's reported open price.
+
+        This is a session/chart value, not a live bid/ask. If the chart endpoint
+        returns 404, use get_latest_chart_bar or get_latest_quote when those
+        values match the question instead of retrying the same request blindly.
+        """
         await ensure_started()
         return await reads.chart_instrument(contract, "open-price")
 
