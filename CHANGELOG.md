@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4
+
+- Add actionable MCP error categories and recovery guidance.
+- Route order and chart lookup failures to the correct MCP tools without blind fallback.
+- Keep the public MCP catalog aligned with the current release.
+
 ## 0.1.3
 
 - Persist the Local HTTP port and reuse it across server management commands.
