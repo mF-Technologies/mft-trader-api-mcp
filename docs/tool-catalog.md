@@ -34,6 +34,28 @@ schemas through `tools/list`.
 | `open_candle_chart` | The user wants to see candles and switch contract/period in a browser | Starts a read-only loopback viewer on explicit request | The same validated completed ChartServer history; no terminal control or financial mutation |
 | `analyze_indicators` | The user requests RSI, SMA, EMA or moving-average crossovers | Read-only | Completed ChartServer history; deterministic local calculation |
 
+### Error recovery and tool routing
+
+Tool errors are actionable MCP tool errors. The message identifies a safe
+category, preserves the upstream HTTP status when available, and may name the
+next action or a better tool. A 404 does not mean that another tool should be
+called automatically: the reference or contract must match the alternative
+tool's resource.
+
+| Situation | Correct next step |
+| --- | --- |
+| `addOrder` reference needs working/executed/cancelled order detail | Use `get_order_detail` with the matching `order_type` (1/2/3). |
+| `addDeal` market execution needs current position state | Use `get_open_positions`, then `get_position_detail`. |
+| Chart open price is unavailable | Use `get_latest_chart_bar` for a chart value or `get_latest_quote` for bid/ask, only when that matches the question. |
+| Authentication or permission error | Check the saved API key/account permissions and run the local health/doctor check. Do not expose or paste credentials. |
+| Timeout, transport failure or 5xx | Check service health and current account state before retrying. Never resubmit an ambiguous trade. |
+
+Categories are `authentication`, `authorization`, `validation`, `not_found`,
+`market_data`, `response`, `transport`, `upstream`, and `unknown`. Business-rule
+errors retain the owning tool's message; `unknown` means the source has not
+provided a more specific category yet. They are not converted into a generic
+404.
+
 For chart delivery, see [candle charts](candle-charts.md). The returned link is
 local to the MCP computer, not an embedded chart or a remotely reachable service.
 The viewer supports manual snapshots, not streaming quotes; calendar-month
